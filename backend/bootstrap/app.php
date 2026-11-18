@@ -19,8 +19,17 @@ return Application::configure(basePath: dirname(__DIR__))
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
     )
+    ->withBroadcasting(__DIR__.'/../routes/channels.php', [
+        'middleware' => ['web', 'dashboard.merchant'],
+    ])
     ->withMiddleware(function (Middleware $middleware): void {
-        $middleware->statefulApi();
+    $trustedProxies = array_values(array_filter(array_map(
+        'trim',
+        explode(',', (string) env('TRUSTED_PROXIES', '')),
+    )));
+    $middleware->trustProxies(at: $trustedProxies === [] ? null : $trustedProxies);
+
+    $middleware->statefulApi();
 
         // Public bearer-token POST endpoints are stateless: they do not use
         // cookies or the session for authorization. Keep CSRF protection for
