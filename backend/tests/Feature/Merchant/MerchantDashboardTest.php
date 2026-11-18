@@ -77,6 +77,60 @@ class MerchantDashboardTest extends TestCase
         $this->assertTrue((bool) $store->fresh()->is_active);
     }
 
+    public function test_merchant_profile_accepts_empty_optional_fields_and_returns_saved_values(): void
+    {
+        [$store, $merchant] = $this->merchantFixture('profile-optional');
+
+        $this->withSpaOrigin()->withSession(['auth_session_generation' => 1])
+            ->actingAs($merchant, 'web')
+            ->patchJson('/api/v1/merchant/profile', [
+                'name' => 'Nama Tetap',
+                'description' => null,
+                'phone' => null,
+                'address' => null,
+                'google_maps_url' => null,
+                'avg_service_time' => 15,
+                'queue_prefix' => 'B',
+                'ordering_mode' => 'queue_and_order',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.description', null)
+            ->assertJsonPath('data.phone', null)
+            ->assertJsonPath('data.address', null)
+            ->assertJsonPath('data.google_maps_url', null)
+            ->assertJsonPath('data.avg_service_time', 15);
+
+        $this->assertNull($store->fresh()->phone);
+        $this->assertSame('B', $store->fresh()->queue_prefix);
+
+        $this->withSpaOrigin()->withSession(['auth_session_generation' => 1])
+            ->actingAs($merchant, 'web')
+            ->getJson('/api/v1/merchant/profile')
+            ->assertOk()
+            ->assertJsonPath('data.name', 'Nama Tetap')
+            ->assertJsonPath('data.phone', null)
+            ->assertJsonPath('data.queue_prefix', 'B');
+    }
+
+    public function test_invalid_profile_value_returns_field_validation_error_without_saving(): void
+    {
+        [$store, $merchant] = $this->merchantFixture('profile-invalid');
+        $originalName = $store->name;
+
+        $this->withSpaOrigin()->withSession(['auth_session_generation' => 1])
+            ->actingAs($merchant, 'web')
+            ->patchJson('/api/v1/merchant/profile', [
+                'name' => 'Nama Tidak Boleh Tersimpan',
+                'google_maps_url' => 'bukan-url',
+                'slug' => 'merchant-cannot-change-slug',
+                'store_id' => 999,
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['google_maps_url', 'slug', 'store_id']);
+
+        $this->assertSame($originalName, $store->fresh()->name);
+    }
+
     /** @return array{0: Store, 1: User} */
     private function merchantFixture(string $suffix): array
     {

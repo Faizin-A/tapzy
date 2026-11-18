@@ -2,6 +2,10 @@
 
 namespace App\Http\Requests\Admin\Store;
 
+use App\Models\Store;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+
 class UpdateStoreRequest extends AdminStoreRequest
 {
     protected function prepareForValidation(): void
@@ -13,6 +17,10 @@ class UpdateStoreRequest extends AdminStoreRequest
                 $this->merge([$key => trim($value)]);
             }
         }
+
+        if (is_string($this->input('slug'))) {
+            $this->merge(['slug' => Str::slug(trim($this->input('slug')))]);
+        }
     }
 
     /**
@@ -20,6 +28,9 @@ class UpdateStoreRequest extends AdminStoreRequest
      */
     public function rules(): array
     {
+        $store = $this->route('store');
+        $storeId = $store instanceof Store ? $store->getKey() : $store;
+
         return $this->withStoreIdProhibited([
             'name' => ['sometimes', 'required', 'string', 'max:150'],
             'description' => ['sometimes', 'nullable', 'string', 'max:5000'],
@@ -29,7 +40,7 @@ class UpdateStoreRequest extends AdminStoreRequest
             'avg_service_time' => ['sometimes', 'integer', 'min:1', 'max:240'],
             'queue_prefix' => ['sometimes', 'string', 'max:5'],
             'ordering_mode' => ['sometimes', 'in:queue_only,queue_and_order'],
-            'slug' => ['prohibited'],
+            'slug' => ['sometimes', 'required', 'string', 'max:150', 'regex:/^[a-z0-9]+(?:-[a-z0-9]+)*$/', Rule::unique('stores', 'slug')->ignore($storeId)],
             'is_active' => ['prohibited'],
             'expires_at' => ['prohibited'],
         ]);

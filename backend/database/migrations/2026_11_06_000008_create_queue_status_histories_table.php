@@ -19,7 +19,7 @@ return new class extends Migration
                 ->default(null);
             $table->enum('new_status', ['waiting', 'called', 'in_service', 'skipped', 'completed', 'cancelled']);
             $table->unsignedBigInteger('changed_by_user_id')->nullable();
-            $table->foreign('changed_by_user_id', 'qsh_changed_by_user_fk')
+            $table->foreign('changed_by_user_id', Schema::getConnection()->getTablePrefix().'qsh_changed_by_user_fk')
                 ->references('id')
                 ->on('users')
                 ->nullOnDelete()

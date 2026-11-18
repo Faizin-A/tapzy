@@ -116,6 +116,14 @@ class PublicStoreController extends Controller
             abort(404);
         }
 
+        if (! ($resolved['can_create_queue'] ?? true)) {
+            throw new \Illuminate\Http\Exceptions\HttpResponseException(response()->json([
+                'success' => false,
+                'message' => 'Subscription toko telah berakhir.',
+                'error_code' => 'SUBSCRIPTION_EXPIRED',
+            ], 403));
+        }
+
         $idempotencyKey = $request->getIdempotencyKey();
 
         $result = $this->queueCreationService->create(

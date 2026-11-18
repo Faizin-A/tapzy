@@ -1,0 +1,14 @@
+[Unit]
+Description=TAPZY Queue Worker
+After=network.target mysql.service redis.service
+
+[Service]
+User=www-data
+Group=www-data
+Restart=always
+RestartSec=5
+ExecStart=/usr/bin/php /var/www/tapzy/current/artisan queue:work database --sleep=3 --tries=3 --max-time=3600
+WorkingDirectory=/var/www/tapzy/current
+
+[Install]
+WantedBy=multi-user.target

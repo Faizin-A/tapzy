@@ -23,6 +23,16 @@ class AuditLogService
 
     public const STORE_DELETED = 'store.deleted';
 
+    public const MERCHANT_CREATED = 'merchant.created';
+
+    public const MERCHANT_UPDATED = 'merchant.updated';
+
+    public const MERCHANT_DEACTIVATED = 'merchant.deactivated';
+
+    public const MERCHANT_ACTIVATED = 'merchant.activated';
+
+    public const MERCHANT_PASSWORD_RESET = 'merchant.password_reset';
+
     public const NFC_CARD_CREATED = 'nfc_card.created';
 
     public const NFC_CARD_UPDATED = 'nfc_card.updated';
@@ -165,6 +175,69 @@ class AuditLogService
             $ipAddress,
             $userAgent,
         );
+    }
+
+    /** @param array<string, mixed> $oldValues @param array<string, mixed> $newValues */
+    public function recordMerchant(
+        string $action,
+        User $merchant,
+        User $actor,
+        array $oldValues = [],
+        array $newValues = [],
+        ?string $ipAddress = null,
+        ?string $userAgent = null,
+    ): AuditLog {
+        return $this->recordEntity(
+            $action,
+            (int) $merchant->store_id,
+            User::class,
+            (int) $merchant->getKey(),
+            $actor,
+            $oldValues,
+            $newValues,
+            $ipAddress,
+            $userAgent,
+        );
+    }
+
+    /** @param array<string, mixed> $oldValues @param array<string, mixed> $newValues */
+    public function recordPlatform(
+        string $action,
+        string $entityType,
+        int $entityId,
+        User $actor,
+        array $oldValues = [],
+        array $newValues = [],
+        ?string $ipAddress = null,
+        ?string $userAgent = null,
+    ): AuditLog {
+        $log = new AuditLog;
+        $log->store_id = null;
+        $log->user_id = $actor->getKey();
+        $log->action = $action;
+        $log->entity_type = $entityType;
+        $log->entity_id = $entityId;
+        $log->old_values = $oldValues === [] ? null : $this->sanitize($oldValues);
+        $log->new_values = $newValues === [] ? null : $this->sanitize($newValues);
+        $log->ip_address = $ipAddress;
+        $log->user_agent = $userAgent;
+        $log->save();
+
+        return $log;
+    }
+
+    /** @return array<string, mixed> */
+    public function merchantSnapshot(User $merchant): array
+    {
+        return [
+            'name' => $merchant->name,
+            'username' => $merchant->username,
+            'email' => $merchant->email,
+            'role' => $merchant->role,
+            'store_id' => $merchant->store_id,
+            'is_primary' => $merchant->is_primary,
+            'deleted_at' => $merchant->deleted_at?->utc()->toIso8601String(),
+        ];
     }
 
     /**

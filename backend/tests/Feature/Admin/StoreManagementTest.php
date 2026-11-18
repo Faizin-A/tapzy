@@ -214,7 +214,7 @@ class StoreManagementTest extends TestCase
 
         $this->assertSame('Nama Baru', $updated->name);
         $this->assertSame('Deskripsi baru', $updated->description);
-        $this->assertSame('nama-lama', $updated->slug);
+        $this->assertSame('slug-baru', $updated->slug);
         $this->assertTrue($updated->is_active);
         $this->assertTrue($updated->expires_at->equalTo($originalExpiry));
 
@@ -337,7 +337,7 @@ class StoreManagementTest extends TestCase
         $this->assertSame(1, DB::table('stores')->count());
     }
 
-    public function test_update_endpoint_rejects_lifecycle_and_slug_fields(): void
+    public function test_update_endpoint_rejects_lifecycle_fields_and_allows_unique_slug_changes(): void
     {
         $admin = $this->createSuperAdmin();
         $this->login($admin)->assertOk();
@@ -346,7 +346,6 @@ class StoreManagementTest extends TestCase
         foreach ([
             'is_active' => false,
             'expires_at' => now()->addYear()->toIso8601String(),
-            'slug' => 'slug-baru',
             'store_id' => 1,
         ] as $field => $value) {
             $this->withSpaOrigin()->patchJson("/api/v1/admin/stores/{$store->id}", [
@@ -354,7 +353,11 @@ class StoreManagementTest extends TestCase
             ])->assertUnprocessable()->assertJsonValidationErrors([$field]);
         }
 
-        $this->assertSame(0, DB::table('audit_logs')->count());
+        $this->withSpaOrigin()->patchJson("/api/v1/admin/stores/{$store->id}", [
+            'slug' => 'slug-baru',
+        ])->assertOk()->assertJsonPath('data.slug', 'slug-baru');
+
+        $this->assertSame(1, DB::table('audit_logs')->count());
     }
 
     public function test_index_filters_by_search_active_and_expiry_status(): void

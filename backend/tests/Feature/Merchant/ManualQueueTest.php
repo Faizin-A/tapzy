@@ -2,12 +2,14 @@
 
 namespace Tests\Feature\Merchant;
 
+use App\Events\QueueChanged;
 use App\Models\Store;
 use App\Models\User;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Tests\Support\InteractsWithPrefixedMySqlDatabase;
@@ -38,7 +40,7 @@ class ManualQueueTest extends TestCase
         }
         $this->addTenantColumnsWithPrefixedForeignKey();
         foreach ([
-            '2026_11_06_000002_create_nfc_cards_table.php', '2026_11_06_000003_create_queue_sessions_table.php',
+            '2026_11_06_000002_create_nfc_cards_table.php', '2026_11_15_000001_add_encrypted_public_token_to_nfc_cards.php', '2026_11_06_000003_create_queue_sessions_table.php',
             '2026_11_06_000004_create_queues_table.php', '2026_11_06_000005_create_products_table.php',
             '2026_11_06_000006_create_orders_table.php', '2026_11_06_000007_create_order_items_table.php',
             '2026_11_06_000008_create_queue_status_histories_table.php', '2026_11_06_000009_create_audit_logs_table.php',
@@ -62,6 +64,7 @@ class ManualQueueTest extends TestCase
 
     public function test_merchant_can_create_manual_queue_without_order(): void
     {
+        Event::fake();
         [$store, $merchant] = $this->merchantFixture('manual-basic');
         $this->insertSession($store->id);
 
@@ -74,6 +77,7 @@ class ManualQueueTest extends TestCase
         $queueId = $response->json('data.id');
         $this->assertDatabaseHas('queues', ['id' => $queueId, 'store_id' => $store->id, 'nfc_card_id' => null, 'source' => 'manual']);
         $this->assertDatabaseHas('queue_status_histories', ['queue_id' => $queueId, 'previous_status' => null, 'new_status' => 'waiting', 'changed_by_user_id' => $merchant->id]);
+        Event::assertDispatchedTimes(QueueChanged::class, 1);
     }
 
     public function test_manual_queue_can_create_order_with_backend_priced_items(): void
@@ -105,6 +109,7 @@ class ManualQueueTest extends TestCase
 
     public function test_manual_queue_rolls_back_when_product_is_unavailable(): void
     {
+        Event::fake();
         [$store, $merchant] = $this->merchantFixture('manual-rollback');
         $this->insertSession($store->id);
         $productId = DB::table('products')->insertGetId(['store_id' => $store->id, 'name' => 'Habis', 'price' => 1000, 'is_active' => false, 'is_available' => false, 'created_at' => now(), 'updated_at' => now()]);
@@ -113,6 +118,7 @@ class ManualQueueTest extends TestCase
             ->postJson('/api/v1/merchant/queues/manual', ['customer_name' => 'Doni', 'items' => [['product_id' => $productId, 'quantity' => 1]]])->assertUnprocessable();
         $this->assertDatabaseCount('queues', 0);
         $this->assertDatabaseCount('queue_status_histories', 0);
+        Event::assertNotDispatched(QueueChanged::class);
     }
 
     private function merchantRequest(User $merchant): static

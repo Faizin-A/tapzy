@@ -12,6 +12,7 @@ use App\Models\Product;
 use App\Models\Store;
 use App\Models\User;
 use App\Services\Merchant\ProductManagementService;
+use App\Services\Subscription\SubscriptionService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Facades\Gate;
@@ -40,8 +41,14 @@ class ProductController extends Controller
     {
         Gate::forUser($this->actor($request))->authorize('create', Product::class);
 
+        $store = $this->merchantStore($request);
+        $limit = app(SubscriptionService::class)->limitValue($store, 'max_products');
+        if ($limit !== null && Product::query()->where('store_id', $store->id)->count() >= $limit) {
+            abort(422, 'Batas jumlah produk untuk paket ini telah tercapai.');
+        }
+
         $resource = MerchantProductResource::make($service->create(
-            $this->merchantStore($request), $request->validated(), $this->actor($request), $request->ip(), $request->userAgent()
+            $store, $request->validated(), $this->actor($request), $request->ip(), $request->userAgent()
         ));
 
         return $resource->response()->setStatusCode(201);

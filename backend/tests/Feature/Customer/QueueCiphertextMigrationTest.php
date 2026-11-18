@@ -46,6 +46,7 @@ class QueueCiphertextMigrationTest extends TestCase
             $this->runMigration('2026_11_06_000000_create_stores_table.php');
             $this->runMigration('2026_11_07_000000_add_expires_at_to_stores_table.php');
             $this->runMigration('2026_11_06_000002_create_nfc_cards_table.php');
+            $this->runMigration('2026_11_15_000001_add_encrypted_public_token_to_nfc_cards.php');
             $this->runMigration('2026_11_06_000003_create_queue_sessions_table.php');
             $this->runMigration('2026_11_06_000004_create_queues_table.php');
             $this->runMigration('2026_11_09_000000_add_idempotency_to_queues_table.php');

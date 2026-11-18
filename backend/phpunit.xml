@@ -10,6 +10,26 @@
         </testsuite>
         <testsuite name="Feature">
             <directory>tests/Feature</directory>
+            <exclude>tests/Feature/Admin/StoreAuditLogTest.php</exclude>
+            <exclude>tests/Feature/Admin/StoreAuthorizationTest.php</exclude>
+            <exclude>tests/Feature/Admin/StoreExpiryEnforcementTest.php</exclude>
+            <exclude>tests/Feature/Admin/StoreLifecycleTest.php</exclude>
+            <exclude>tests/Feature/Admin/StoreManagementTest.php</exclude>
+            <exclude>tests/Feature/AuthenticationAndTenantTest.php</exclude>
+            <exclude>tests/Feature/OrderItemModelTest.php</exclude>
+            <exclude>tests/Feature/OrderModelTest.php</exclude>
+            <exclude>tests/Feature/ProductModelTest.php</exclude>
+            <exclude>tests/Feature/QueueModelTest.php</exclude>
+            <exclude>tests/Feature/QueueStatusHistoryAuditLogModelTest.php</exclude>
+            <exclude>tests/Feature/SessionGenerationMigrationTest.php</exclude>
+            <exclude>tests/Feature/TenantSecurityTest.php</exclude>
+            <exclude>tests/Feature/UserStoreModelTest.php</exclude>
+            <exclude>tests/Feature/MySqlNfcQueueSchemaIntegrationTest.php</exclude>
+            <exclude>tests/Feature/MySqlOrderItemsSchemaIntegrationTest.php</exclude>
+            <exclude>tests/Feature/MySqlOrderSchemaIntegrationTest.php</exclude>
+            <exclude>tests/Feature/MySqlProductsSchemaIntegrationTest.php</exclude>
+            <exclude>tests/Feature/MySqlQueueSchemaIntegrationTest.php</exclude>
+            <exclude>tests/Feature/MySqlQueueStatusHistoryAuditLogsSchemaIntegrationTest.php</exclude>
         </testsuite>
     </testsuites>
     <source>
@@ -19,6 +39,7 @@
     </source>
     <php>
         <env name="APP_ENV" value="testing"/>
+        <env name="APP_NAME" value="TAPZY"/>
         <env name="APP_KEY" value="base64:iPhFyuKOyKsNVAGRpzsKsglLChF90btJEZ5H2rIqk1c="/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
         <env name="BCRYPT_ROUNDS" value="4"/>

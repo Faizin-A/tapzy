@@ -27,6 +27,10 @@ class StoreResource extends JsonResource
             'expires_at' => $this->expires_at?->toIso8601String(),
             'is_expired' => $this->isExpired(),
             'is_expiring_soon' => $this->isExpiringSoon(),
+            'has_primary_merchant' => $this->when(
+                array_key_exists('has_primary_merchant', $this->resource->getAttributes()),
+                (bool) $this->resource->getAttribute('has_primary_merchant'),
+            ),
             'created_at' => $this->created_at?->toIso8601String(),
             'updated_at' => $this->updated_at?->toIso8601String(),
         ];

@@ -2,6 +2,7 @@
 
 namespace App\Services\Customer;
 
+use App\Events\QueueChanged;
 use App\Exceptions\IdempotencyPayloadMismatchException;
 use App\Exceptions\IdempotencyRecoveryUnavailableException;
 use App\Exceptions\QueueSessionInactiveException;
@@ -70,7 +71,7 @@ class CustomerQueueCreationService
         }
 
         try {
-            return DB::transaction(function () use (
+            $result = DB::transaction(function () use (
                 $store,
                 $card,
                 $customerName,
@@ -160,6 +161,12 @@ class CustomerQueueCreationService
                     'is_replay' => false,
                 ];
             });
+
+            if (! ($result['is_replay'] ?? false)) {
+                QueueChanged::dispatchForStore($store, 'queue.created');
+            }
+
+            return $result;
         } catch (QueryException $e) {
             // If duplicate key violation occurs on uq_store_queue_idempotency
             $isDuplicateIdempotency = $e->getCode() === '23000'

@@ -6,6 +6,7 @@ use App\Models\NfcCard;
 use App\Models\Scopes\TenantScope;
 use App\Models\Store;
 use App\Services\NfcCard\NfcTokenGenerator;
+use App\Services\Subscription\SubscriptionService;
 
 /**
  * Resolves a public NFC/QR token to an operational store for public customer
@@ -17,6 +18,7 @@ class PublicStoreResolutionService
 {
     public function __construct(
         private readonly NfcTokenGenerator $tokenGenerator,
+        private readonly SubscriptionService $subscriptions,
     ) {}
 
     /**
@@ -24,7 +26,7 @@ class PublicStoreResolutionService
      * both the card and its owning store are operationally active, and return
      * the resolved store. Returns null on any failure (caller should abort 404).
      *
-     * @return array{card: NfcCard, store: Store}|null
+     * @return array{card: NfcCard, store: Store, can_create_queue: bool}|null
      */
     public function resolve(string $token): ?array
     {
@@ -44,6 +46,10 @@ class PublicStoreResolutionService
         /** @var Store $store */
         $store = $card->store;
 
-        return ['card' => $card, 'store' => $store];
+        return [
+            'card' => $card,
+            'store' => $store,
+            'can_create_queue' => $this->subscriptions->canCreateQueue($store),
+        ];
     }
 }

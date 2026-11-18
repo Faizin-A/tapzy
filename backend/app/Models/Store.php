@@ -21,6 +21,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
     'ordering_mode',
     'is_active',
     'expires_at',
+    'trial_used_at',
 ])]
 class Store extends Model
 {
@@ -32,6 +33,7 @@ class Store extends Model
             'avg_service_time' => 'integer',
             'is_active' => 'boolean',
             'expires_at' => UtcDateTime::class,
+            'trial_used_at' => 'datetime',
         ];
     }
 
@@ -166,5 +168,11 @@ class Store extends Model
     public function auditLogs(): HasMany
     {
         return $this->hasMany(AuditLog::class);
+    }
+
+    /** @return HasMany<MerchantNotification, $this> */
+    public function notifications(): HasMany
+    {
+        return $this->hasMany(MerchantNotification::class);
     }
 }

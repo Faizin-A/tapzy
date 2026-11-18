@@ -1,90 +1,357 @@
 <template>
     <section>
-        <div class="mb-6 flex flex-wrap items-end justify-between gap-4">
-            <div><p class="text-sm text-stone-500">Operasional toko</p><h1 class="text-2xl font-bold">Antrean</h1></div>
-            <div class="flex gap-2"><RouterLink to="/queues/manual" class="rounded-lg border border-stone-300 px-4 py-2 text-sm font-semibold">Tambah antrean</RouterLink><button :disabled="actionLoading" class="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" @click="callNext">{{ actionLoading ? 'Memproses...' : 'Panggil antrean berikutnya' }}</button></div>
-        </div>
-
-        <div class="mb-4 flex flex-wrap gap-2">
-            <button v-for="tab in tabs" :key="tab.value" class="rounded-lg px-3 py-2 text-sm" :class="activeTab === tab.value ? 'bg-stone-900 text-white' : 'bg-white text-stone-700 ring-1 ring-stone-200'" @click="selectTab(tab.value)">{{ tab.label }}</button>
-        </div>
-
-        <div v-if="loading" class="rounded-xl bg-white p-6 shadow-sm">Memuat antrean...</div>
-        <div v-else-if="error" class="rounded-xl border border-red-200 bg-red-50 p-6 text-red-700">{{ error }} <button class="ml-2 underline" @click="load">Coba lagi</button></div>
-        <div v-else-if="!queues.length" class="rounded-xl bg-white p-6 text-stone-500 shadow-sm">Belum ada antrean pada tab ini.</div>
-        <div v-else class="overflow-hidden rounded-xl bg-white shadow-sm">
-            <div v-for="queue in queues" :key="queue.id" class="border-b border-stone-100 p-4 last:border-0">
-                <div class="flex flex-wrap items-start justify-between gap-3">
-                    <div>
-                        <RouterLink :to="`/queues/${queue.id}`" class="text-lg font-semibold underline">{{ queue.formatted_number }}</RouterLink>
-                        <p class="text-sm text-stone-600">{{ queue.customer_name || 'Pelanggan tanpa nama' }}</p>
-                        <p class="mt-1 text-xs text-stone-500">{{ formatDate(queue.created_at) }} · {{ label(queue.status) }}<span v-if="queue.has_order"> · memiliki order</span></p>
-                    </div>
-                    <div class="flex flex-wrap gap-2 text-sm">
-                        <button v-if="queue.status === 'waiting' || queue.status === 'skipped'" :disabled="actionLoading" class="rounded-lg border border-stone-300 px-3 py-2 disabled:opacity-50" @click="call(queue)">{{ queue.status === 'skipped' ? 'Panggil kembali' : 'Panggil' }}</button>
-                        <button v-if="queue.status === 'called'" :disabled="actionLoading" class="rounded-lg border border-stone-300 px-3 py-2 disabled:opacity-50" @click="start(queue)">Mulai layani</button>
-                        <button v-if="queue.status === 'called'" :disabled="actionLoading" class="rounded-lg border border-stone-300 px-3 py-2 disabled:opacity-50" @click="skip(queue)">Lewati</button>
-                        <button v-if="['waiting', 'called'].includes(queue.status)" :disabled="actionLoading" class="rounded-lg border border-red-200 px-3 py-2 text-red-700 disabled:opacity-50" @click="cancel(queue)">Batalkan</button>
-                        <button v-if="queue.status === 'in_service'" :disabled="actionLoading" class="rounded-lg bg-emerald-700 px-3 py-2 font-semibold text-white disabled:opacity-50" @click="complete(queue)">Selesaikan</button>
-                    </div>
-                </div>
+        <div class="mb-4 flex items-end justify-between gap-4">
+            <div>
+                <p class="merchant-eyebrow">Operasional hari ini</p>
+                <h1 class="merchant-page-title mt-1">Daftar antrean</h1>
             </div>
+            <RouterLink to="/queues/manual" class="merchant-btn-secondary px-3 py-2 text-xs">
+                <AppIcon name="plus" size="sm" :stroke-width="2.2" />
+                Tambah
+            </RouterLink>
         </div>
-        <p v-if="meta?.total" class="mt-4 text-sm text-stone-500">{{ meta.total }} antrean</p>
+
+        <p v-if="loadError" role="alert" class="mb-3 rounded-2xl border border-brand-200 bg-brand-50 p-3 text-sm text-brand-700">
+            {{ loadError }}
+            <button type="button" class="ml-1 font-bold underline" @click="refreshAll">Coba lagi</button>
+        </p>
+
+        <QueueCurrentPanel
+            :queue="currentQueue"
+            :store-name="storeName"
+            :busy="actionLoading"
+            :pending-action="pendingAction"
+            :session-active="hasActiveSession"
+            @action="perform"
+            @call-next="callNext"
+            @open-detail="openDetail"
+        />
+
+        <div class="mt-4 grid grid-cols-2 gap-1.5 rounded-2xl border border-line bg-white p-1.5 shadow-card" role="tablist" aria-label="Daftar antrean">
+            <button
+                v-for="tab in tabs"
+                :key="tab.value"
+                type="button"
+                role="tab"
+                :aria-selected="activeTab === tab.value"
+                class="flex items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-sm font-bold transition-colors"
+                :class="activeTab === tab.value ? 'bg-ink text-white shadow-sm' : 'text-muted hover:bg-canvas hover:text-ink'"
+                @click="activeTab = tab.value"
+            >
+                {{ tab.label }}
+                <span class="rounded-full px-1.5 py-0.5 text-[0.625rem] font-extrabold" :class="activeTab === tab.value ? 'bg-white/15 text-white' : 'bg-canvas text-muted'">
+                    {{ tab.value === 'active' ? activeTotal : completedTotal }}
+                </span>
+            </button>
+        </div>
+
+        <div v-if="loading" class="mt-3 space-y-2.5" aria-label="Memuat antrean">
+            <div v-for="index in 3" :key="index" class="merchant-card h-28 merchant-skeleton" />
+        </div>
+
+        <div v-else-if="!rows.length" class="mt-3 merchant-card px-5 py-8 text-center">
+            <span class="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-canvas text-stone-400">
+                <AppIcon :name="activeTab === 'completed' ? 'check' : 'users'" size="lg" />
+            </span>
+            <h2 class="mt-3 text-base font-bold text-ink">{{ emptyTitle }}</h2>
+            <p class="mx-auto mt-1 max-w-xs text-sm leading-6 text-muted">{{ emptyMessage }}</p>
+            <RouterLink v-if="!hasActiveSession" to="/reset" class="merchant-btn-primary mt-4 inline-flex">
+                <AppIcon name="plus" size="sm" />
+                Buka sesi antrean
+            </RouterLink>
+            <RouterLink v-else-if="activeTab === 'active'" to="/queues/manual" class="merchant-btn-primary mt-4 inline-flex">
+                <AppIcon name="plus" size="sm" />
+                Tambah antrean
+            </RouterLink>
+        </div>
+
+        <div v-else class="mt-3 space-y-2.5">
+            <article v-for="queue in rows" :key="queue.id" class="merchant-card p-3.5 sm:p-4">
+                <div class="flex items-start gap-3">
+                    <span class="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-xs font-extrabold" :class="numberClass(queue.status)">
+                        {{ shortNumber(queue.formatted_number) }}
+                    </span>
+                    <div class="min-w-0 flex-1">
+                        <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                            <p class="text-sm font-extrabold tracking-tight text-ink">{{ queue.formatted_number }}</p>
+                            <span class="inline-flex rounded-full px-2 py-0.5 text-[0.625rem] font-bold ring-1 ring-inset" :class="queueStatusClass(queue.status)">
+                                {{ queueStatusLabel(queue.status) }}
+                            </span>
+                            <span v-if="queue.has_order" class="inline-flex items-center gap-1 rounded-full bg-info-50 px-2 py-0.5 text-[0.625rem] font-bold text-info-700">
+                                <AppIcon name="bag" size="xs" /> Pesanan
+                            </span>
+                        </div>
+                        <p class="mt-1 truncate text-sm font-semibold text-stone-800">{{ queue.customer_name || 'Pelanggan tanpa nama' }}</p>
+                        <p class="mt-0.5 truncate text-xs text-muted">
+                            {{ formatTime(queue.created_at) }}
+                            <template v-if="queue.queue_notes"> · {{ queue.queue_notes }}</template>
+                        </p>
+                    </div>
+                    <button type="button" class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-line text-muted hover:bg-canvas hover:text-ink" aria-label="Lihat detail antrean" @click="openDetail(queue)">
+                        <AppIcon name="chevron-right" size="sm" />
+                    </button>
+                </div>
+
+                <div v-if="queueActions(queue.status).length" class="mt-3 flex flex-wrap gap-1.5 border-t border-line/80 pt-3">
+                    <button
+                        v-for="action in queueActions(queue.status)"
+                        :key="action.key"
+                        type="button"
+                        class="rounded-xl px-3 py-2 text-[0.6875rem] font-extrabold uppercase tracking-wide disabled:cursor-not-allowed"
+                        :class="queueActionClass(action.tone)"
+                        :disabled="actionLoading"
+                        :aria-busy="isPending(queue, action.key)"
+                        @click="perform(queue, action.key)"
+                    >
+                        {{ isPending(queue, action.key) ? 'Memproses...' : action.label }}
+                    </button>
+                </div>
+            </article>
+        </div>
+
+        <p v-if="!loading && visibleMeta && visibleMeta.total > visibleLoaded" class="mt-4 text-center text-xs text-muted">
+            Menampilkan {{ visibleLoaded }} dari {{ visibleMeta.total }} antrean.
+        </p>
+
+        <QueueDetailModal
+            :open="detailOpen"
+            :queue="detailQueue"
+            :store-name="storeName"
+            :loading="detailLoading"
+            :error="detailError"
+            @close="closeDetail"
+            @retry="detailQueue && loadDetail(detailQueue.id)"
+        />
+
+        <ConfirmDialog
+            :open="confirmState.open"
+            :title="confirmTitle"
+            :message="confirmMessage"
+            :confirm-label="confirmState.key === 'cancel' ? 'Ya, batalkan' : 'Ya, selesaikan'"
+            cancel-label="Tidak"
+            @cancel="closeConfirm"
+            @confirm="runConfirmed"
+        />
     </section>
 </template>
 
 <script setup>
-import { onMounted, onUnmounted, ref } from 'vue';
+import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
 import { RouterLink } from 'vue-router';
-import { cancelQueue, callNextQueue, callQueue, completeQueue, errorMessage, listQueues, skipQueue, startQueue } from '../api';
+import { callNextQueue, callQueue, cancelQueue, completeQueue, errorMessage, getQueue, listQueues, skipQueue, startQueue } from '../api';
+import AppIcon from '../components/AppIcon.vue';
+import ConfirmDialog from '../components/ConfirmDialog.vue';
+import QueueCurrentPanel from '../components/QueueCurrentPanel.vue';
+import QueueDetailModal from '../components/QueueDetailModal.vue';
+import { useMerchantContext } from '../composables/useMerchantContext';
+import { useQueueRealtimeRefresh } from '../composables/useQueueRealtimeRefresh';
+import { createQueueActions } from '../queueActionFlow';
+import { queueActionClass, queueActions, queueStatusClass, queueStatusLabel } from '../queueDisplay';
+import { useToast } from '../toast';
 
 const tabs = [
-    { value: 'waiting', label: 'Menunggu' },
-    { value: 'called', label: 'Dipanggil' },
-    { value: 'in_service', label: 'Sedang dilayani' },
-    { value: 'skipped', label: 'Dilewati' },
+    { value: 'active', label: 'Antrian' },
     { value: 'completed', label: 'Selesai' },
-    { value: 'cancelled', label: 'Dibatalkan' },
 ];
-const activeTab = ref('waiting');
-const queues = ref([]);
-const meta = ref(null);
+const { storeName, hasActiveSession, refresh: refreshContext } = useMerchantContext();
+const toast = useToast();
+const activeTab = ref('active');
+const activeQueues = ref([]);
+const completedQueues = ref([]);
+const activeMeta = ref(null);
+const completedMeta = ref(null);
 const loading = ref(true);
+const loadError = ref('');
 const actionLoading = ref(false);
-const error = ref('');
-let poller;
+const pendingAction = ref(null);
+const detailOpen = ref(false);
+const detailQueue = ref(null);
+const detailLoading = ref(false);
+const detailError = ref('');
+const confirmState = reactive({ open: false, queue: null, key: '' });
+let detailRequestId = 0;
 
-async function load() {
-    loading.value = true;
-    error.value = '';
+const currentQueue = computed(() => activeQueues.value.find((queue) => queue.status === 'in_service') ?? activeQueues.value.find((queue) => queue.status === 'called') ?? null);
+const activeRows = computed(() => activeQueues.value.filter((queue) => queue.id !== currentQueue.value?.id));
+const rows = computed(() => (activeTab.value === 'active' ? activeRows.value : completedQueues.value));
+const activeTotal = computed(() => activeMeta.value?.total ?? activeQueues.value.length);
+const completedTotal = computed(() => completedMeta.value?.total ?? completedQueues.value.length);
+const visibleMeta = computed(() => (activeTab.value === 'active' ? activeMeta.value : completedMeta.value));
+const visibleLoaded = computed(() => (activeTab.value === 'active' ? activeQueues.value.length : completedQueues.value.length));
+const emptyTitle = computed(() => {
+    if (activeTab.value === 'completed') return 'Belum ada antrean selesai';
+    if (!hasActiveSession.value) return 'Sesi antrean belum dibuka';
+    return 'Antrean masih kosong';
+});
+const emptyMessage = computed(() => {
+    if (activeTab.value === 'completed') return 'Antrean yang selesai atau dibatalkan akan tampil di sini.';
+
+    return currentQueue.value
+        ? 'Tidak ada antrean menunggu atau dilewati saat ini.'
+        : !hasActiveSession.value
+            ? 'Buka sesi melalui tombol Sesi di header, lalu mulai terima antrean pelanggan.'
+            : 'Tambahkan antrean manual atau tunggu pelanggan mengambil antrean.';
+});
+const confirmTitle = computed(() => (confirmState.key === 'cancel' ? 'Batalkan antrean?' : 'Selesaikan antrean?'));
+const confirmMessage = computed(() => {
+    const number = confirmState.queue?.formatted_number ?? '';
+    return confirmState.key === 'cancel'
+        ? `Antrean ${number} akan dibatalkan dan tidak dapat dikembalikan.`
+        : `Antrean ${number} akan ditandai selesai. Pastikan pelayanan sudah tuntas.`;
+});
+
+const actionHandlers = {
+    call: callQueue,
+    start: startQueue,
+    skip: skipQueue,
+    cancel: cancelQueue,
+    complete: completeQueue,
+    next: callNextQueue,
+};
+
+const queueActionsFlow = createQueueActions({
+    handlers: actionHandlers,
+    refresh: refreshAll,
+    onPending: (queue, key) => {
+        actionLoading.value = true;
+        pendingAction.value = { queueId: queue.id ?? null, key };
+    },
+    onIdle: () => {
+        actionLoading.value = false;
+        pendingAction.value = null;
+    },
+    onSuccess: (message) => {
+        toast.success(message);
+        refreshContext({ silent: true });
+    },
+    onError: (exception) => {
+        toast.error(errorMessage(exception));
+    },
+});
+
+async function load({ silent = false } = {}) {
+    if (!silent) loading.value = true;
+
     try {
-        const response = await listQueues({ status: activeTab.value, per_page: 50 });
-        queues.value = response.data;
-        meta.value = response.meta;
+        const [activeResponse, completedResponse] = await Promise.all([
+            listQueues({ tab: 'active', per_page: 100 }),
+            listQueues({ tab: 'completed', per_page: 100 }),
+        ]);
+
+        activeQueues.value = activeResponse.data ?? [];
+        activeMeta.value = activeResponse.meta ?? null;
+        completedQueues.value = completedResponse.data ?? [];
+        completedMeta.value = completedResponse.meta ?? null;
+        loadError.value = '';
     } catch (exception) {
-        error.value = errorMessage(exception);
+        loadError.value = errorMessage(exception);
     } finally {
         loading.value = false;
     }
 }
 
-function selectTab(tab) { activeTab.value = tab; load(); }
-function label(status) { return ({ waiting: 'Menunggu', called: 'Dipanggil', in_service: 'Sedang dilayani', skipped: 'Dilewati', completed: 'Selesai', cancelled: 'Dibatalkan' })[status] ?? status; }
-function formatDate(value) { return value ? new Date(value).toLocaleString('id-ID') : '-'; }
+async function refreshAll() {
+    await Promise.all([load({ silent: true }), refreshContext({ silent: true })]);
 
-async function run(action) {
-    actionLoading.value = true;
-    error.value = '';
-    try { await action(); await load(); } catch (exception) { error.value = errorMessage(exception); } finally { actionLoading.value = false; }
+    if (detailOpen.value && detailQueue.value) {
+        await loadDetail(detailQueue.value.id, true);
+    }
 }
-function callNext() { return run(callNextQueue); }
-function call(queue) { return run(() => callQueue(queue.id)); }
-function start(queue) { return run(() => startQueue(queue.id)); }
-function skip(queue) { return run(() => skipQueue(queue.id)); }
-function cancel(queue) { if (window.confirm(`Batalkan ${queue.formatted_number}?`)) return run(() => cancelQueue(queue.id)); }
-function complete(queue) { if (window.confirm(`Selesaikan ${queue.formatted_number}?`)) return run(() => completeQueue(queue.id)); }
 
-onMounted(() => { load(); poller = window.setInterval(load, 5000); });
-onUnmounted(() => window.clearInterval(poller));
+useQueueRealtimeRefresh(() => load({ silent: true }));
+
+function handleSessionChanged() {
+    load({ silent: true });
+}
+
+onMounted(() => window.addEventListener('merchant:session-changed', handleSessionChanged));
+onUnmounted(() => window.removeEventListener('merchant:session-changed', handleSessionChanged));
+
+async function loadDetail(id, silent = false) {
+    const requestId = ++detailRequestId;
+
+    if (!silent) {
+        detailLoading.value = true;
+        detailError.value = '';
+    }
+
+    try {
+        const queue = await getQueue(id);
+        if (requestId === detailRequestId) {
+            detailQueue.value = queue;
+            detailError.value = '';
+        }
+    } catch (exception) {
+        if (requestId === detailRequestId) detailError.value = errorMessage(exception);
+    } finally {
+        if (requestId === detailRequestId && !silent) detailLoading.value = false;
+    }
+}
+
+function openDetail(queue) {
+    detailQueue.value = queue;
+    detailOpen.value = true;
+    loadDetail(queue.id);
+}
+
+function closeDetail() {
+    detailRequestId++;
+    detailOpen.value = false;
+    detailQueue.value = null;
+    detailLoading.value = false;
+    detailError.value = '';
+}
+
+function isPending(queue, key) {
+    return pendingAction.value?.queueId === queue.id && pendingAction.value?.key === key;
+}
+
+function perform(queue, key) {
+    if (actionLoading.value || !actionHandlers[key]) return;
+
+    if (['cancel', 'complete'].includes(key)) {
+        confirmState.open = true;
+        confirmState.queue = queue;
+        confirmState.key = key;
+        return;
+    }
+
+    queueActionsFlow.run(queue, key);
+}
+
+function closeConfirm() {
+    confirmState.open = false;
+    confirmState.queue = null;
+    confirmState.key = '';
+}
+
+function runConfirmed() {
+    const { queue, key } = confirmState;
+    closeConfirm();
+    if (queue && key) queueActionsFlow.run(queue, key);
+}
+
+function callNext() {
+    if (actionLoading.value || !hasActiveSession.value) return;
+    queueActionsFlow.run({ id: null, formatted_number: null }, 'next');
+}
+
+function formatTime(value) {
+    return value ? new Date(value).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : '—';
+}
+
+function shortNumber(value) {
+    return String(value ?? '').split('-').pop() || '—';
+}
+
+function numberClass(status) {
+    return {
+        waiting: 'bg-info-50 text-info-700',
+        called: 'bg-info-50 text-info-700',
+        in_service: 'bg-success-50 text-success-700',
+        skipped: 'bg-warning-50 text-warning-700',
+        completed: 'bg-canvas text-stone-500',
+        cancelled: 'bg-brand-50 text-brand-700',
+    }[status] ?? 'bg-canvas text-stone-500';
+}
 </script>

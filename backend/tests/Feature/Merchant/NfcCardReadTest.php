@@ -70,6 +70,7 @@ class NfcCardReadTest extends TestCase
                 $table->foreignId('store_id')->constrained()->restrictOnDelete();
                 $table->string('card_uid', 100)->unique();
                 $table->char('public_token_hash', 64)->unique();
+                $table->text('public_token_encrypted')->nullable();
                 $table->string('label', 100);
                 $table->string('type')->default('table');
                 $table->boolean('is_active')->default(false);

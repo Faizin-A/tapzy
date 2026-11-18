@@ -43,6 +43,7 @@ class OrderModelTest extends TestCase
             $table->unsignedBigInteger('store_id');
             $table->string('card_uid', 100);
             $table->char('public_token_hash', 64);
+                $table->text('public_token_encrypted')->nullable();
             $table->string('label', 100);
             $table->string('type')->default('table');
             $table->boolean('is_active')->default(true);

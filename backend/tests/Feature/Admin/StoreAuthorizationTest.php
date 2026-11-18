@@ -96,7 +96,7 @@ class StoreAuthorizationTest extends TestCase
         $this->assertTrue(Gate::forUser($admin)->allows('manage', $store));
         $this->assertTrue(Gate::forUser($admin)->allows('delete', $store));
         $this->assertFalse(Gate::forUser($admin)->allows('restore', $store));
-        $this->assertFalse(Gate::forUser($admin)->allows('forceDelete', $store));
+        $this->assertTrue(Gate::forUser($admin)->allows('forceDelete', $store));
     }
 
     public function test_super_admin_with_platform_access_cannot_manage_trashed_store(): void

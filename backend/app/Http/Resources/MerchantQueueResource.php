@@ -13,6 +13,18 @@ class MerchantQueueResource extends JsonResource
             ? $this->resource->getRelation('order')
             : null;
 
+        $items = $order !== null && $order->relationLoaded('items')
+            ? $order->getRelation('items')->map(fn ($item): array => [
+                'id' => (int) $item->id,
+                'product_id' => $item->product_id === null ? null : (int) $item->product_id,
+                'product_name' => (string) $item->product_name_snapshot,
+                'unit_price' => (string) $item->unit_price_snapshot,
+                'quantity' => (int) $item->quantity,
+                'subtotal' => (string) $item->subtotal,
+                'notes' => $item->notes,
+            ])->values()->all()
+            : [];
+
         return [
             'id' => (int) $this->id,
             'queue_number' => (int) $this->queue_number,
@@ -36,6 +48,7 @@ class MerchantQueueResource extends JsonResource
                 'total_price' => (string) $order->total_price,
                 'notes' => $order->notes,
                 'completed_at' => $order->completed_at?->toIso8601String(),
+                'items' => $items,
             ] : null,
         ];
     }

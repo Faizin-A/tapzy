@@ -60,7 +60,7 @@ class StorePolicy
 
     public function forceDelete(User $user, Store $store): bool
     {
-        return false;
+        return $this->manage($user, $store);
     }
 
     private function hasPlatformAccess(User $user): bool

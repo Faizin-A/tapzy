@@ -101,7 +101,7 @@ return new class extends Migration
             }
         } else {
             Schema::table('users', function (Blueprint $table) {
-                $table->foreign('store_id', self::STORE_FOREIGN_KEY)
+                $table->foreign('store_id', Schema::getConnection()->getTablePrefix().self::STORE_FOREIGN_KEY)
                     ->references('id')
                     ->on('stores')
                     ->restrictOnDelete()
@@ -126,7 +126,7 @@ return new class extends Migration
             ->filter(fn (array $foreignKey) => $foreignKey['columns'] === ['store_id']);
         $storeForeignKey = $storeForeignKeys->first();
 
-        if ($storeForeignKey !== null && $storeForeignKey['name'] === self::STORE_FOREIGN_KEY) {
+        if ($storeForeignKey !== null && $storeForeignKey['name'] === Schema::getConnection()->getTablePrefix().self::STORE_FOREIGN_KEY) {
             Schema::table('users', fn (Blueprint $table) => $table->dropForeign($storeForeignKey['name']));
         } elseif ($storeForeignKey !== null) {
             throw new RuntimeException(

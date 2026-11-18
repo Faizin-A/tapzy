@@ -1,0 +1,23 @@
+/var/www/tapzy/current/storage/logs/*.log {
+    daily
+    rotate 14
+    compress
+    delaycompress
+    missingok
+    notifempty
+    create 0640 www-data www-data
+    sharedscripts
+    postrotate
+        /usr/bin/systemctl reload php8.3-fpm >/dev/null 2>&1 || true
+    endscript
+}
+
+/var/log/tapzy/*.log {
+    daily
+    rotate 14
+    compress
+    delaycompress
+    missingok
+    notifempty
+    create 0640 www-data www-data
+}

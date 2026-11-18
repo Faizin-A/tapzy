@@ -20,7 +20,7 @@ return new class extends Migration
             $table->enum('status', ['active', 'closed'])->default('active')->index();
             $table->unsignedBigInteger('active_store_id')
                 ->nullable()
-                ->virtualAs("IF(`status` = 'active', `store_id`, NULL)");
+                ->virtualAs("CASE WHEN `status` = 'active' THEN `store_id` ELSE NULL END");
             $table->timestamp('opened_at')->useCurrent();
             $table->timestamp('closed_at')->nullable();
             $table->timestamps();

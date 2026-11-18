@@ -3,7 +3,7 @@
         <div class="flex items-center gap-3">
             <RouterLink
                 :to="{ name: 'store', params: { token: storeToken } }"
-                class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-stone-200 bg-white text-stone-600 shadow-sm"
+                class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-line bg-white text-muted shadow-sm"
                 aria-label="Kembali ke halaman toko"
             >
                 <svg viewBox="0 0 24 24" fill="none" class="h-5 w-5" aria-hidden="true">
@@ -18,18 +18,18 @@
             </RouterLink>
 
             <div class="min-w-0 flex-1">
-                <h1 class="truncate text-lg font-semibold text-stone-900">{{ storeName }}</h1>
-                <p class="text-xs text-stone-500">Antrean {{ queueLabel }}</p>
+                <h1 class="truncate text-lg font-semibold text-ink">{{ storeName }}</h1>
+                <p class="text-xs text-muted">Antrean {{ queueLabel }}</p>
             </div>
 
             <RouterLink
                 :to="{ name: 'cart', params: { token: storeToken } }"
-                class="relative inline-flex min-h-10 items-center justify-center rounded-xl border border-stone-200 bg-white px-3 text-xs font-semibold text-stone-700 shadow-sm"
+                class="relative inline-flex min-h-10 items-center justify-center rounded-xl border border-line bg-white px-3 text-xs font-semibold text-ink shadow-sm"
             >
                 Keranjang
                 <span
                     v-if="itemCount > 0"
-                    class="absolute -right-2 -top-2 flex h-6 min-w-6 items-center justify-center rounded-full bg-emerald-700 px-1.5 text-[11px] font-bold text-white"
+                    class="absolute -right-2 -top-2 flex h-6 min-w-6 items-center justify-center rounded-full bg-brand-600 px-1.5 text-[11px] font-bold text-white"
                 >
                     {{ itemCount }}
                 </span>
@@ -47,15 +47,15 @@
 
         <section
             v-else-if="orderingDisabled"
-            class="mt-5 rounded-2xl border border-amber-200 bg-amber-50 p-5 text-center"
+            class="mt-5 rounded-2xl border border-warning-200 bg-warning-50 p-5 text-center"
         >
-            <h2 class="text-base font-semibold text-amber-900">Pemesanan menu tidak tersedia</h2>
-            <p class="mt-2 text-sm leading-6 text-amber-800">
+            <h2 class="text-base font-semibold text-warning-800">Pemesanan menu tidak tersedia</h2>
+            <p class="mt-2 text-sm leading-6 text-warning-700">
                 Toko ini hanya menggunakan antrean. Silakan kembali ke halaman toko.
             </p>
             <RouterLink
                 :to="{ name: 'store', params: { token: storeToken } }"
-                class="mt-4 inline-flex min-h-11 items-center justify-center rounded-xl bg-amber-800 px-4 text-sm font-semibold text-white"
+                class="mt-4 inline-flex min-h-11 items-center justify-center rounded-xl bg-warning-700 px-4 text-sm font-semibold text-white"
             >
                 Kembali ke toko
             </RouterLink>
@@ -63,10 +63,10 @@
 
         <section
             v-else-if="notFound"
-            class="mt-5 rounded-2xl border border-stone-200 bg-white p-6 text-center shadow-sm"
+            class="mt-5 rounded-2xl border border-line bg-white p-6 text-center shadow-sm"
         >
-            <h2 class="text-base font-semibold text-stone-900">Menu tidak ditemukan</h2>
-            <p class="mt-2 text-sm leading-6 text-stone-600">
+            <h2 class="text-base font-semibold text-ink">Menu tidak ditemukan</h2>
+            <p class="mt-2 text-sm leading-6 text-muted">
                 Toko ini tidak dapat diakses atau tautan sudah tidak berlaku.
             </p>
         </section>
@@ -80,7 +80,7 @@
                     type="search"
                     inputmode="search"
                     placeholder="Cari menu..."
-                    class="min-h-11 w-full rounded-xl border border-stone-200 bg-white px-4 text-sm text-stone-900 shadow-sm outline-none placeholder:text-stone-400 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200"
+                    class="min-h-11 w-full rounded-xl border border-line bg-white px-4 text-sm text-ink shadow-sm outline-none placeholder:text-muted focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
                 />
             </div>
 
@@ -89,8 +89,8 @@
                     type="button"
                     class="shrink-0 rounded-full px-3 py-2 text-xs font-semibold transition"
                     :class="selectedCategory === null
-                        ? 'bg-emerald-700 text-white'
-                        : 'border border-stone-200 bg-white text-stone-600'"
+                        ? 'bg-brand-600 text-white'
+                        : 'border border-line bg-white text-muted'"
                     @click="selectedCategory = null"
                 >
                     Semua
@@ -101,8 +101,8 @@
                     type="button"
                     class="shrink-0 rounded-full px-3 py-2 text-xs font-semibold transition"
                     :class="selectedCategory === category
-                        ? 'bg-emerald-700 text-white'
-                        : 'border border-stone-200 bg-white text-stone-600'"
+                        ? 'bg-brand-600 text-white'
+                        : 'border border-line bg-white text-muted'"
                     @click="selectedCategory = category"
                 >
                     {{ category }}
@@ -111,7 +111,7 @@
 
             <p
                 v-if="cartMessage"
-                class="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-800"
+                class="mt-3 rounded-xl bg-warning-50 px-3 py-2 text-xs leading-5 text-warning-700"
                 role="status"
             >
                 {{ cartMessage }}
@@ -131,25 +131,25 @@
 
             <section
                 v-else
-                class="mt-5 rounded-2xl border border-stone-200 bg-white p-6 text-center shadow-sm"
+                class="mt-5 rounded-2xl border border-line bg-white p-6 text-center shadow-sm"
             >
-                <h2 class="text-base font-semibold text-stone-900">Menu tidak ditemukan</h2>
-                <p class="mt-2 text-sm leading-6 text-stone-600">
+                <h2 class="text-base font-semibold text-ink">Menu tidak ditemukan</h2>
+                <p class="mt-2 text-sm leading-6 text-muted">
                     Coba kata kunci lain atau pilih kategori yang berbeda.
                 </p>
             </section>
 
             <div
                 v-if="itemCount > 0"
-                class="sticky bottom-4 mt-5 flex items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-white p-3 shadow-lg"
+                class="sticky bottom-4 mt-5 flex items-center justify-between gap-3 rounded-2xl border border-brand-200 bg-white p-3 shadow-lg"
             >
                 <div class="min-w-0">
-                    <p class="text-xs font-medium text-stone-500">{{ itemCount }} item dipilih</p>
-                    <p class="text-base font-semibold text-stone-900">{{ subtotalLabel }}</p>
+                    <p class="text-xs font-medium text-muted">{{ itemCount }} item dipilih</p>
+                    <p class="text-base font-semibold text-ink">{{ subtotalLabel }}</p>
                 </div>
                 <RouterLink
                     :to="{ name: 'cart', params: { token: storeToken } }"
-                    class="inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl bg-emerald-700 px-4 text-sm font-semibold text-white transition hover:bg-emerald-800"
+                    class="inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl bg-brand-600 px-4 text-sm font-semibold text-white transition hover:bg-brand-700"
                 >
                     Lihat Keranjang
                 </RouterLink>

@@ -1,0 +1,82 @@
+<template>
+    <Teleport to="body">
+        <Transition
+            enter-active-class="transition duration-200 ease-out"
+            enter-from-class="opacity-0"
+            enter-to-class="opacity-100"
+            leave-active-class="transition duration-150 ease-in"
+            leave-from-class="opacity-100"
+            leave-to-class="opacity-0"
+        >
+            <div
+                v-if="open"
+                class="fixed inset-0 z-50 flex items-end justify-center bg-ink/45 backdrop-blur-[2px] sm:items-center sm:p-6"
+                role="dialog"
+                aria-modal="true"
+                aria-label="Detail antrean"
+                @click.self="$emit('close')"
+            >
+                <div class="flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl bg-canvas shadow-float sm:max-h-[88dvh] sm:rounded-3xl">
+                    <div class="flex justify-center pt-2 sm:hidden">
+                        <span class="h-1 w-10 rounded-full bg-stone-300" />
+                    </div>
+                    <header class="flex items-center justify-between gap-4 px-4 pb-3 pt-2 sm:px-6 sm:pt-5">
+                        <div>
+                            <p class="merchant-eyebrow">Detail antrean</p>
+                            <h2 class="text-lg font-extrabold tracking-tight text-ink">{{ queue?.formatted_number || 'Memuat...' }}</h2>
+                        </div>
+                        <button type="button" class="flex h-10 w-10 items-center justify-center rounded-xl border border-line bg-white text-muted hover:bg-stone-50" aria-label="Tutup detail" @click="$emit('close')">
+                            <AppIcon name="close" size="sm" />
+                        </button>
+                    </header>
+
+                    <div class="overflow-y-auto overscroll-contain px-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-6 sm:pb-6">
+                        <div v-if="loading" class="space-y-3">
+                            <div class="merchant-card h-40 merchant-skeleton" />
+                            <div class="merchant-card h-32 merchant-skeleton" />
+                        </div>
+                        <div v-else-if="error" class="rounded-2xl border border-brand-200 bg-brand-50 p-5 text-sm text-brand-700">
+                            <p>{{ error }}</p>
+                            <button type="button" class="mt-3 font-bold underline" @click="$emit('retry')">Coba lagi</button>
+                        </div>
+                        <QueueDetailPanel v-else-if="queue" :queue="queue" :store-name="storeName" />
+                    </div>
+                </div>
+            </div>
+        </Transition>
+    </Teleport>
+</template>
+
+<script setup>
+import { onUnmounted, watch } from 'vue';
+import AppIcon from './AppIcon.vue';
+import QueueDetailPanel from './QueueDetailPanel.vue';
+
+const props = defineProps({
+    open: { type: Boolean, default: false },
+    queue: { type: Object, default: null },
+    storeName: { type: String, default: '' },
+    loading: { type: Boolean, default: false },
+    error: { type: String, default: '' },
+});
+
+const emit = defineEmits(['close', 'retry']);
+
+function onKeydown(event) {
+    if (event.key === 'Escape' && props.open) emit('close');
+}
+
+watch(
+    () => props.open,
+    (open) => {
+        document.body.style.overflow = open ? 'hidden' : '';
+        if (open) document.addEventListener('keydown', onKeydown);
+        else document.removeEventListener('keydown', onKeydown);
+    },
+);
+
+onUnmounted(() => {
+    document.body.style.overflow = '';
+    document.removeEventListener('keydown', onKeydown);
+});
+</script>

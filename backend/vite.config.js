@@ -11,6 +11,7 @@ export default defineConfig({
                 'resources/js/app.js',
                 'resources/js/customer/main.js',
                 'resources/js/merchant/main.js',
+                'resources/js/admin/main.js',
             ],
             refresh: true,
         }),
@@ -18,6 +19,11 @@ export default defineConfig({
         tailwindcss(),
     ],
     server: {
+        host: '0.0.0.0',
+        origin: 'http://192.168.0.102:5173',
+        hmr: {
+            host: '192.168.0.102',
+        },
         watch: {
             ignored: ['**/storage/framework/views/**'],
         },

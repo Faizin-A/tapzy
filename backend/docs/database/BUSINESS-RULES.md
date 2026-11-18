@@ -181,12 +181,12 @@ Platform TAPZY membedakan secara tegas antara penghapusan logis (*soft delete*) 
 
 ### 6.4 Pengelolaan Store oleh Super Admin (Batch 3.2)
 1. **Otorisasi:** Seluruh endpoint admin Store menggunakan middleware `dashboard.super_admin` + `tenant.platform`. Setiap operasi memeriksa policy (`viewAny`, `create`, `manage`, `delete`). Merchant tidak memiliki akses endpoint admin pada fase ini.
-2. **Slug:** `slug` opsional saat create; jika kosong dibuat dari `name`. Slug unik global termasuk Store yang sudah soft-deleted. Bentrok slug otomatis memakai suffix deterministik `-2`, `-3`, dst; slug eksplisit yang bentrok ditolak 422. Slug tidak dapat diubah melalui update profil pada fase ini.
+2. **Slug:** `slug` opsional saat create; jika kosong dibuat dari `name`. Slug unik global termasuk Store yang sudah soft-deleted. Bentrok slug otomatis memakai suffix deterministik `-2`, `-3`, dst; slug eksplisit yang bentrok ditolak 422. Super Admin dapat mengubah slug dengan validasi unik; perubahan dicatat pada audit.
 3. **Create:** `expires_at` wajib dan harus masa depan. Super Admin boleh menetapkan tanggal masa depan apa pun, termasuk mengoreksi sentinel 2099.
-4. **Update Profil:** Hanya `name`, `description`, `phone`, `address`, `google_maps_url`, `avg_service_time`, `queue_prefix`, dan `ordering_mode`. Field `is_active`, `expires_at`, `slug`, dan `store_id` ditolak 422.
+4. **Update Profil:** `name`, `slug`, `description`, `phone`, `address`, `google_maps_url`, `avg_service_time`, `queue_prefix`, dan `ordering_mode` dapat diperbarui. Field `is_active`, `expires_at`, dan `store_id` ditolak 422.
 5. **Status:** Perubahan `is_active` hanya melalui endpoint status terpisah.
 6. **Expiry:** Perubahan `expires_at` hanya melalui endpoint expiry terpisah; tanggal lampau ditolak 422; perubahan expiry tidak mengubah `is_active`.
-7. **Soft Delete:** Hapus Store hanya melalui soft delete. Store soft-deleted tersembunyi dari list, detail, dan expiry alerts. Tidak ada restore, force delete, atau hard delete.
+7. **Penghapusan:** Pengarsipan menggunakan soft delete. Permanent delete hanya tersedia jika tidak ada akun, kartu, sesi, antrean, produk, atau order yang bergantung pada toko; jika ada, operasi ditolak dan histori tetap utuh.
 8. **Filter & Alert:** List mendukung `search` (name/slug), `is_active`, `expiry_status=expired|expiring|valid`, dan pagination. `valid` berarti belum kedaluwarsa (termasuk yang akan kedaluwarsa). `expiring` memakai default 7 hari (batas 1..365), tidak memasukkan Store yang sudah kedaluwarsa atau sentinel 2099. Endpoint `expiry-alerts` memisahkan `expired` dan `expiring`; pagination tiap kelompok memakai `expired_page` dan `expiring_page`.
 9. **Audit:** Aksi `store.created`, `store.updated`, `store.activated`, `store.deactivated`, `store.expiry_updated`, dan `store.deleted`; `entity_type = App\Models\Store`; payload snapshot whitelist; `expires_at` UTC ISO; key sensitif diredaksi rekursif; append-only; kegagalan audit membatalkan transaksi.
 
@@ -240,7 +240,7 @@ Untuk memastikan bahwa perlindungan data historis tidak hanya bergantung pada la
    - Plaintext token di-generate via CSPRNG (40 karakter acak) dan ditanam pada chip NFC / QR URL.
    - Database hanya menyimpan **hash SHA-256** (`CHAR(64)`).
    - Lookup URL: `WHERE public_token_hash = hash('sha256', $plainInput)`.
-   - Plaintext token hanya dikembalikan satu kali pada response create. Tidak ada endpoint untuk mengambil ulang atau merotasi token.
+   - Hash SHA-256 tetap menjadi verifier publik. Ciphertext Laravel disimpan terpisah agar endpoint khusus Super Admin yang terotorisasi dapat mengambil URL kartu aktif berulang kali. Token kartu lama yang hanya memiliki hash tidak dapat direkonstruksi dan tidak di-backfill.
    - Resolusi publik dibatasi rate limit berdasarkan IP dan hash token; plaintext token tidak boleh dicatat ke log.
 2. **Token Pelacakan Antrean Pelanggan (`queues.access_token_hash`):**
    - Plaintext token dikirim satu kali ke perangkat pelanggan saat tiket dibuat.
@@ -248,6 +248,13 @@ Untuk memastikan bahwa perlindungan data historis tidak hanya bergantung pada la
    - Pelanggan melacak status live melalui hash matching tanpa perlu membuat akun login.
 3. **Keamanan Log:**
    - **Token plaintext dilarang keras dicatat ke dalam `audit_logs` atau file log aplikasi.**
+
+### 9.1 Keputusan implementasi Super Admin (2026-11-15)
+- `users.username` wajib unik global dan dipakai untuk login; email tetap unik. `users.is_primary` menandai primary merchant, sementara virtual unique key memastikan maksimal satu primary aktif per toko.
+- Perubahan kredensial merchant mencabut sesi perangkat lain; password lama diwajibkan untuk perubahan password mandiri. Password disimpan melalui hash Laravel.
+- `merchant_notifications` menyimpan inbox dan riwayat peringatan. Peringatan expiry hanya untuk primary merchant aktif, mulai tersedia dalam 30 hari sebelum expiry, serta deduped untuk toko/penerima/expiry/ambang yang sama.
+- Keputusan final memperbolehkan permanent delete hanya jika aman: toko ditolak bila masih memiliki data turunan; akun merchant ditolak bila menjadi referensi histori/notifikasi; kartu NFC ditolak bila direferensikan antrean/order. Soft archive tetap menjadi alternatif. Audit log tidak dihapus cascading.
+- Perubahan primary merchant dicatat sebagai audit action tersendiri. Recipient notification memakai FK RESTRICT agar histori tidak hilang; sender memakai SET NULL.
 
 ---
 
@@ -263,3 +270,4 @@ Untuk memastikan bahwa perlindungan data historis tidak hanya bergantung pada la
 | **v1.5 (Final)** | 2026-11-06 | **1.** Finalisasi penanganan status `skipped` saat reset antrean (resmi diubah menjadi `cancelled`).<br>**2.** Finalisasi kebijakan foreign key deletion: pengetatan menjadi **`RESTRICT`** pada `orders -> order_items`, `queues -> orders`, dan `users -> stores` untuk mencegah penghapusan kaskade data historis finansial dan operasional.<br>**3.** Penegasan eksplisit bahwa soft delete tidak memicu foreign key `ON DELETE` dan dilarang membuat fitur hard delete untuk data historis dalam alur operasional normal.<br>**4.** Audit sinkronisasi total antara ERD, Data Dictionary, dan Business Rules. |
 | **v1.6 (Final)** | 2026-11-07 | **1.** Penambahan kebijakan masa berlaku Store melalui `stores.expires_at` bertipe `DATETIME` UTC.<br>**2.** Backfill Store lama dengan `2099-12-31 23:59:59` UTC sebagai nilai transisi.<br>**3.** Penegasan bahwa `expires_at` terpisah dari `is_active` dan tidak menonaktifkan Store secara otomatis.<br>**4.** Konversi input/tampilan Asia/Jakarta melalui cast `App\Casts\UtcDateTime`. |
 | **v1.7 (Final)** | 2026-11-07 | **1.** Penambahan aturan pengelolaan Store oleh Super Admin: slug otomatis/unik, pemisahan update profil/status/expiry, soft delete, filter, dan expiry alerts.<br>**2.** Penegasan enforcement expiry pada login merchant, dashboard merchant, dan tenant context.<br>**3.** Penambahan aksi audit Store, snapshot whitelist, redaksi key sensitif, serta rollback transaksi jika audit gagal.<br>**4.** Penegasan perbandingan expiry SQL memakai string UTC, bukan `NOW()` lokal. |
+| **v1.8 (Final)** | 2026-11-15 | Penambahan username unik dan primary merchant, ciphertext token NFC untuk URL admin berulang, inbox merchant persisten, serta aturan permanent delete aman sesuai keputusan bisnis baru. |

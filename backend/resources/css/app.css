@@ -9,4 +9,242 @@
 @theme {
     --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
         'Segoe UI Symbol', 'Noto Color Emoji';
+
+    --color-brand-50: #EAF3FF;
+    --color-brand-100: #DCEBFF;
+    --color-brand-200: #BFD9FF;
+    --color-brand-500: #1769F5;
+    --color-brand-600: #1769F5;
+    --color-brand-700: #0F5FE0;
+    --color-brand-800: #102344;
+
+    --color-cyan-50: #E8FBFF;
+    --color-cyan-100: #D0F5FC;
+    --color-cyan-200: #A5EAF6;
+    --color-cyan-500: #16C5E8;
+    --color-cyan-600: #0FB0D1;
+    --color-cyan-700: #0A8FAF;
+    --color-cyan-800: #086F88;
+
+    --color-warning-50: #FFF7ED;
+    --color-warning-100: #FFEDD5;
+    --color-warning-200: #FED7AA;
+    --color-warning-500: #D97706;
+    --color-warning-600: #C2410C;
+    --color-warning-700: #9A3412;
+    --color-warning-800: #7C2D12;
+
+    --color-accent-50: #E8FBFF;
+    --color-accent-100: #D0F5FC;
+    --color-accent-300: #7DD3FC;
+    --color-accent-400: #16C5E8;
+    --color-accent-500: #0FB0D1;
+
+    --color-info-50: #EAF3FF;
+    --color-info-100: #DCEBFF;
+    --color-info-200: #BFD9FF;
+    --color-info-500: #1769F5;
+    --color-info-600: #1769F5;
+    --color-info-700: #102344;
+
+    --color-success-50: #ECFDF5;
+    --color-success-100: #D1FAE5;
+    --color-success-200: #A7F3D0;
+    --color-success-600: #16865D;
+    --color-success-700: #126B4A;
+    --color-success-800: #0F5132;
+
+    --color-rose-50: #FEECEC;
+    --color-rose-100: #FDD8D8;
+    --color-rose-200: #FBB1B1;
+    --color-rose-500: #DC3545;
+    --color-rose-600: #DC3545;
+    --color-rose-700: #B02A37;
+    --color-rose-800: #842029;
+
+    --color-ink: #102344;
+    --color-muted: #52647D;
+    --color-canvas: #F4F8FD;
+    --color-line: #D7E7FF;
+
+    --shadow-card: 0 1px 2px rgb(28 25 23 / 0.04), 0 8px 24px rgb(28 25 23 / 0.04);
+    --shadow-float: 0 12px 32px rgb(28 25 23 / 0.14);
+}
+
+@layer base {
+    html {
+        -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+        overflow-x: hidden;
+        background-color: var(--color-canvas);
+        color: var(--color-ink);
+    }
+
+    button,
+    a,
+    input,
+    select,
+    textarea {
+        outline-color: var(--color-brand-500);
+    }
+
+    button:not(:disabled),
+    [role='button']:not(:disabled) {
+        cursor: pointer;
+    }
+
+    ::selection {
+        background-color: var(--color-brand-100);
+        color: var(--color-brand-800);
+    }
+}
+
+@layer components {
+    .merchant-card {
+        border: 1px solid var(--color-line);
+        border-radius: 1.25rem;
+        background-color: #fff;
+        box-shadow: var(--shadow-card);
+    }
+
+    .merchant-label {
+        display: block;
+        color: #44403c;
+        font-size: 0.8125rem;
+        font-weight: 600;
+        line-height: 1.25rem;
+    }
+
+    .merchant-input {
+        margin-top: 0.375rem;
+        display: block;
+        width: 100%;
+        border: 1px solid #d6d3d1;
+        border-radius: 0.875rem;
+        background-color: #fff;
+        padding: 0.75rem 0.875rem;
+        color: var(--color-ink);
+        font-size: 0.9375rem;
+        line-height: 1.5rem;
+        transition: border-color 150ms ease, box-shadow 150ms ease;
+    }
+
+    .merchant-input::placeholder {
+        color: #a8a29e;
+    }
+
+    .merchant-input:focus {
+        border-color: var(--color-brand-500);
+        box-shadow: 0 0 0 3px var(--color-brand-100);
+        outline: none;
+    }
+
+    .merchant-input[aria-invalid='true'] {
+        border-color: var(--color-brand-500);
+    }
+
+    .merchant-btn-primary {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.5rem;
+        border-radius: 0.875rem;
+        background-color: var(--color-brand-600);
+        padding: 0.8125rem 1rem;
+        color: #fff;
+        font-size: 0.875rem;
+        font-weight: 700;
+        line-height: 1.25rem;
+        box-shadow: 0 4px 12px rgb(220 38 38 / 0.18);
+        transition: background-color 150ms ease, transform 150ms ease;
+    }
+
+    .merchant-btn-primary:hover:not(:disabled) {
+        background-color: var(--color-brand-700);
+    }
+
+    .merchant-btn-primary:active:not(:disabled) {
+        transform: translateY(1px);
+    }
+
+    .merchant-btn-primary:disabled {
+        cursor: not-allowed;
+        opacity: 0.55;
+    }
+
+    .merchant-btn-secondary {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.5rem;
+        border: 1px solid #d6d3d1;
+        border-radius: 0.875rem;
+        background-color: #fff;
+        padding: 0.75rem 1rem;
+        color: #44403c;
+        font-size: 0.875rem;
+        font-weight: 600;
+        line-height: 1.25rem;
+        transition: background-color 150ms ease, border-color 150ms ease;
+    }
+
+    .merchant-btn-secondary:hover:not(:disabled) {
+        border-color: #a8a29e;
+        background-color: #fafaf9;
+    }
+
+    .merchant-btn-secondary:disabled {
+        cursor: not-allowed;
+        opacity: 0.55;
+    }
+
+    .merchant-page-title {
+        font-size: 1.375rem;
+        font-weight: 800;
+        letter-spacing: -0.025em;
+        line-height: 1.75rem;
+        color: var(--color-ink);
+    }
+
+    .merchant-eyebrow {
+        font-size: 0.6875rem;
+        font-weight: 700;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: var(--color-muted);
+    }
+
+    .merchant-skeleton {
+        position: relative;
+        overflow: hidden;
+        background-color: #e7e5e4;
+    }
+
+    .merchant-skeleton::after {
+        position: absolute;
+        inset: 0;
+        transform: translateX(-100%);
+        background-image: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.55), transparent);
+        animation: merchant-shimmer 1.5s infinite;
+        content: '';
+    }
+}
+
+@keyframes merchant-shimmer {
+    100% {
+        transform: translateX(100%);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        scroll-behavior: auto !important;
+        transition-duration: 0.01ms !important;
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+    }
 }

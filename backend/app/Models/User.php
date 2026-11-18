@@ -15,10 +15,12 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Validation\ValidationException;
+use Illuminate\Support\Str;
+use Illuminate\Support\Facades\Schema;
 use Laravel\Sanctum\HasApiTokens;
 use LogicException;
 
-#[Fillable(['name', 'email', 'password'])]
+#[Fillable(['name', 'username', 'email', 'password', 'is_primary'])]
 #[Hidden(['password', 'remember_token', 'session_generation'])]
 #[UseEloquentBuilder(UserBuilder::class)]
 class User extends Authenticatable
@@ -32,6 +34,19 @@ class User extends Authenticatable
 
     protected static function booted(): void
     {
+        static::creating(function (User $user): void {
+            if (! Schema::hasColumn($user->getTable(), 'username')) return;
+            if (is_string($user->username) && trim($user->username) !== '') return;
+            $base = Str::slug(Str::before((string) $user->email, '@'), '_');
+            $base = substr($base !== '' ? $base : 'user', 0, 40);
+            $candidate = $base;
+            $suffix = 1;
+            while (static::withTrashed()->where('username', $candidate)->exists()) {
+                $candidate = substr($base, 0, 40).(++$suffix);
+            }
+            $user->username = $candidate;
+        });
+
         static::saving(function (User $user): void {
             $validStoreRole = match ($user->role) {
                 'super_admin' => $user->store_id === null,
@@ -66,7 +81,10 @@ class User extends Authenticatable
 
     public function forceDelete(): ?bool
     {
-        throw new LogicException('Hard deleting users is not supported.');
+        return app(UserSessionRevocationService::class)->permanentlyDelete(
+            $this,
+            fn (User $user): ?bool => $user->performForceDelete(),
+        );
     }
 
     public function allowsSessionLifecycleMutation(): bool
@@ -91,6 +109,25 @@ class User extends Authenticatable
 
         try {
             return $this->restoreWithoutSessionRevocation();
+        } finally {
+            $this->sessionLifecycleMutationAllowed = false;
+        }
+    }
+
+    private function performForceDelete(): ?bool
+    {
+        $this->sessionLifecycleMutationAllowed = true;
+        try {
+            $deleted = $this->getConnection()->table($this->getTable())
+                ->where($this->getKeyName(), $this->getKey())
+                ->delete();
+
+            if ($deleted < 1) return false;
+
+            $this->exists = false;
+            $this->wasRecentlyCreated = false;
+
+            return true;
         } finally {
             $this->sessionLifecycleMutationAllowed = false;
         }
@@ -126,6 +163,16 @@ class User extends Authenticatable
         return $this->hasMany(AuditLog::class);
     }
 
+    public function receivedNotifications(): HasMany
+    {
+        return $this->hasMany(MerchantNotification::class, 'recipient_user_id');
+    }
+
+    public function sentNotifications(): HasMany
+    {
+        return $this->hasMany(MerchantNotification::class, 'sender_user_id');
+    }
+
     /**
      * Get the attributes that should be cast.
      *
@@ -137,6 +184,7 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'session_generation' => 'integer',
+            'is_primary' => 'boolean',
         ];
     }
 }

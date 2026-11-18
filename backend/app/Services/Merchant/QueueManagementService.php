@@ -2,6 +2,7 @@
 
 namespace App\Services\Merchant;
 
+use App\Events\QueueChanged;
 use App\Models\Order;
 use App\Models\Queue;
 use App\Models\QueueSession;
@@ -49,12 +50,12 @@ class QueueManagementService
             abort(404);
         }
 
-        return $queue->load('order');
+        return $queue->load('order.items');
     }
 
     public function callNext(Store $store): Queue
     {
-        return DB::transaction(function () use ($store): Queue {
+        $queue = DB::transaction(function () use ($store): Queue {
             $session = $this->lockActiveSession($store);
             $queue = Queue::query()
                 ->where('store_id', $store->id)
@@ -70,16 +71,20 @@ class QueueManagementService
 
             return $this->applyTransition($queue, 'called');
         });
+
+        QueueChanged::dispatchForStore($store, 'queue.called');
+
+        return $queue;
     }
 
     public function call(Store $store, Queue $queue): Queue
     {
-        return $this->transition($store, $queue, ['waiting', 'skipped'], 'called');
+        return $this->transition($store, $queue, ['waiting', 'skipped'], 'called', 'queue.called');
     }
 
     public function start(Store $store, Queue $queue): Queue
     {
-        return DB::transaction(function () use ($store, $queue): Queue {
+        $result = DB::transaction(function () use ($store, $queue): Queue {
             $session = $this->lockActiveSession($store);
             $lockedQueue = $this->lockQueue($store, $session, $queue);
 
@@ -98,21 +103,25 @@ class QueueManagementService
 
             return $this->applyTransition($lockedQueue, 'in_service');
         });
+
+        QueueChanged::dispatchForStore($store, 'queue.started');
+
+        return $result;
     }
 
     public function skip(Store $store, Queue $queue): Queue
     {
-        return $this->transition($store, $queue, ['called'], 'skipped');
+        return $this->transition($store, $queue, ['called'], 'skipped', 'queue.skipped');
     }
 
     public function cancel(Store $store, Queue $queue): Queue
     {
-        return $this->transition($store, $queue, ['waiting', 'called'], 'cancelled');
+        return $this->transition($store, $queue, ['waiting', 'called'], 'cancelled', 'queue.cancelled');
     }
 
     public function complete(Store $store, Queue $queue): Queue
     {
-        return DB::transaction(function () use ($store, $queue): Queue {
+        $result = DB::transaction(function () use ($store, $queue): Queue {
             $session = $this->lockActiveSession($store);
             $lockedQueue = $this->lockQueue($store, $session, $queue);
 
@@ -138,11 +147,15 @@ class QueueManagementService
 
             return $this->applyTransition($lockedQueue, 'completed');
         });
+
+        QueueChanged::dispatchForStore($store, 'queue.completed');
+
+        return $result;
     }
 
-    private function transition(Store $store, Queue $queue, array $allowedStatuses, string $newStatus): Queue
+    private function transition(Store $store, Queue $queue, array $allowedStatuses, string $newStatus, string $reason): Queue
     {
-        return DB::transaction(function () use ($store, $queue, $allowedStatuses, $newStatus): Queue {
+        $result = DB::transaction(function () use ($store, $queue, $allowedStatuses, $newStatus): Queue {
             $session = $this->lockActiveSession($store);
             $lockedQueue = $this->lockQueue($store, $session, $queue);
 
@@ -152,6 +165,10 @@ class QueueManagementService
 
             return $this->applyTransition($lockedQueue, $newStatus);
         });
+
+        QueueChanged::dispatchForStore($store, $reason);
+
+        return $result;
     }
 
     private function applyTransition(Queue $queue, string $newStatus): Queue

@@ -16,7 +16,12 @@ class AuthController extends Controller
 {
     public function login(LoginRequest $request, LoginEligibility $eligibility): AuthUserResource
     {
-        if (! Auth::guard('web')->attempt($request->only('email', 'password'))) {
+        $validated = $request->validated();
+        $identityField = isset($validated['username']) ? 'username' : 'email';
+        if (! Auth::guard('web')->attempt([
+            $identityField => $validated[$identityField],
+            'password' => $validated['password'],
+        ])) {
             $this->rejectLogin($request);
         }
 
@@ -61,8 +66,8 @@ class AuthController extends Controller
         $request->session()->invalidate();
         $request->session()->regenerateToken();
 
-        throw ValidationException::withMessages([
-            'email' => ['Email atau password salah.'],
-        ]);
+        $field = $request->filled('username') ? 'username' : 'email';
+        $label = $field === 'username' ? 'Username atau password salah.' : 'Email atau password salah.';
+        throw ValidationException::withMessages([$field => [$label]]);
     }
 }

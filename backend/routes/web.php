@@ -20,3 +20,7 @@ Route::get('/q/{accessToken}', function () {
 Route::get('/merchant/{any?}', function () {
     return view('merchant');
 })->where('any', '.*')->name('merchant.dashboard');
+
+Route::get('/admin/{any?}', function () {
+    return view('admin');
+})->where('any', '.*')->name('admin.dashboard');

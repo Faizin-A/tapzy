@@ -8,10 +8,35 @@ const api = axios.create({
 });
 
 export async function loadDashboard() { return (await api.get('/merchant/dashboard')).data.data; }
+export async function getCurrentUser() { return (await api.get('/auth/me')).data.data; }
+export async function login(payload) {
+    await axios.get('/sanctum/csrf-cookie', { withCredentials: true });
+    const user = (await api.post('/auth/login', payload)).data.data;
+    if (user?.role !== 'merchant' || !user?.store?.id) {
+        await logout();
+        throw new Error('Akun ini tidak memiliki akses dashboard merchant.');
+    }
+    return user;
+}
+export async function logout() {
+    await axios.get('/sanctum/csrf-cookie', { withCredentials: true });
+    return api.post('/auth/logout');
+}
 export async function loadProfile() { return (await api.get('/merchant/profile')).data.data; }
 export async function updateProfile(payload) {
     await axios.get('/sanctum/csrf-cookie', { withCredentials: true });
     return (await api.patch('/merchant/profile', payload)).data.data;
+}
+export async function loadAccount() { return (await api.get('/merchant/account')).data.data; }
+export async function updateAccount(payload) {
+    await axios.get('/sanctum/csrf-cookie', { withCredentials: true });
+    return (await api.patch('/merchant/account', payload)).data.data;
+}
+export async function listNotifications(params = {}) { return (await api.get('/merchant/notifications', { params })).data; }
+export async function markNotificationRead(id) {
+    await axios.get('/sanctum/csrf-cookie', { withCredentials: true });
+    const response = (await api.patch(`/merchant/notifications/${id}/read`)).data;
+    return response.data ?? response;
 }
 export async function listProducts(params = {}) { return (await api.get('/merchant/products', { params })).data; }
 export async function getProduct(id) { return (await api.get(`/merchant/products/${id}`)).data.data; }
@@ -19,6 +44,33 @@ export async function createProduct(payload) { await axios.get('/sanctum/csrf-co
 export async function updateProduct(id, payload) { await axios.get('/sanctum/csrf-cookie', { withCredentials: true }); return (await api.patch(`/merchant/products/${id}`, payload)).data.data; }
 export async function deleteProduct(id) { await axios.get('/sanctum/csrf-cookie', { withCredentials: true }); return api.delete(`/merchant/products/${id}`); }
 export async function updateProductStatus(id, payload) { await axios.get('/sanctum/csrf-cookie', { withCredentials: true }); return (await api.patch(`/merchant/products/${id}/status`, payload)).data.data; }
+export async function downloadDailyReportXlsx(params = {}) {
+    const query = typeof params === 'string' ? { date: params } : { ...params };
+    return (await api.get('/merchant/reports/daily/export/xlsx', { params: query, responseType: 'blob' })).data;
+}
+
+export async function downloadDailyReport(params = {}) {
+    const query = typeof params === 'string' ? { date: params } : { ...params };
+    return (await api.get('/merchant/reports/daily/export', { params: query, responseType: 'blob' })).data;
+}
+
+export async function loadDailyReport(params = {}) {
+    const query = typeof params === 'string' ? { date: params } : { ...params };
+    return (await api.get('/merchant/reports/daily', { params: query })).data.data;
+}
+
+export function dailyReportExportUrl(params = {}) {
+    const query = typeof params === 'string' ? { date: params } : { ...params };
+    const search = new URLSearchParams();
+
+    Object.entries(query).forEach(([key, value]) => {
+        if (value !== null && value !== undefined && value !== '') {
+            search.set(key, String(value));
+        }
+    });
+
+    return `/api/v1/merchant/reports/daily/export?${search.toString()}`;
+}
 export async function getQueueSession() { return (await api.get('/merchant/queue-session')).data.data; }
 export async function openQueueSession() { await axios.get('/sanctum/csrf-cookie', { withCredentials: true }); return (await api.post('/merchant/queue-session')).data.data; }
 export async function closeQueueSession() { await axios.get('/sanctum/csrf-cookie', { withCredentials: true }); return (await api.patch('/merchant/queue-session/close')).data.data; }
@@ -44,3 +96,10 @@ export function errorMessage(error) {
     return error?.response?.data?.message ?? 'Terjadi kesalahan. Silakan coba lagi.';
 }
 export default api;
+
+export async function loadSubscription() { return (await api.get('/merchant/subscription')).data.data; }
+export async function listSubscriptionPlans() { return (await api.get('/merchant/subscription/plans')).data; }
+export async function createSubscriptionPayment(payload) { return (await api.post('/merchant/subscription/payments', payload)).data.data; }
+export async function uploadSubscriptionProof(id, formData) { return (await api.post(`/merchant/subscription/payments/${id}/proof`, formData)).data.data; }
+export async function listSubscriptionPayments(params = {}) { return (await api.get('/merchant/subscription/payments', { params })).data; }
+export async function startSubscriptionTrial() { return (await api.post('/merchant/subscription/trial')).data.data; }

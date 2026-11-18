@@ -1,0 +1,14 @@
+[Unit]
+Description=TAPZY Reverb WebSocket Server
+After=network.target
+
+[Service]
+User=www-data
+Group=www-data
+Restart=always
+RestartSec=5
+ExecStart=/usr/bin/php /var/www/tapzy/current/artisan reverb:start --host=127.0.0.1 --port=8080
+WorkingDirectory=/var/www/tapzy/current
+
+[Install]
+WantedBy=multi-user.target

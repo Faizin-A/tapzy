@@ -1,0 +1,164 @@
+<template>
+    <section class="mx-auto max-w-2xl">
+        <div class="mb-4 flex items-center gap-3">
+            <RouterLink to="/profile" class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-line bg-white text-muted hover:bg-canvas hover:text-ink" aria-label="Kembali ke akun">
+                <AppIcon name="arrow-left" size="sm" />
+            </RouterLink>
+            <div class="min-w-0 flex-1">
+                <p class="merchant-eyebrow">AKUN</p>
+                <h1 class="merchant-page-title mt-0.5">Profil toko</h1>
+            </div>
+        </div>
+
+        <div v-if="loading" class="space-y-3">
+            <div class="merchant-card h-40 merchant-skeleton" />
+            <div class="merchant-card h-56 merchant-skeleton" />
+        </div>
+
+        <div v-else-if="loadError && !profile" class="rounded-2xl border border-brand-200 bg-brand-50 p-5 text-sm text-brand-700">
+            <p>{{ loadError }}</p>
+            <button type="button" class="mt-3 font-bold underline" @click="load">Coba lagi</button>
+        </div>
+
+        <form v-else class="space-y-3" @submit.prevent="save">
+            <section class="merchant-card p-4 sm:p-5">
+                <div class="flex items-center gap-2">
+                    <span class="flex h-8 w-8 items-center justify-center rounded-xl bg-brand-50 text-brand-600"><AppIcon name="store" size="sm" /></span>
+                    <div>
+                        <h2 class="text-sm font-bold text-ink">Identitas toko</h2>
+                        <p class="text-xs text-muted">Informasi yang dilihat pelanggan.</p>
+                    </div>
+                </div>
+
+                <label class="merchant-label mt-4">
+                    Nama toko <span class="text-brand-600">*</span>
+                    <input v-model="form.name" class="merchant-input" required maxlength="150" :aria-invalid="Boolean(fieldErrors.name)">
+                    <FieldError :errors="fieldErrors.name" />
+                </label>
+
+                <label class="merchant-label mt-3">
+                    Deskripsi
+                    <textarea v-model="form.description" class="merchant-input min-h-24 resize-y" rows="3" maxlength="5000" placeholder="Ceritakan singkat tentang toko Anda" />
+                    <FieldError :errors="fieldErrors.description" />
+                </label>
+
+                <label class="merchant-label mt-3">
+                    Telepon toko
+                    <input v-model="form.phone" class="merchant-input" maxlength="30" inputmode="tel" placeholder="08xxxxxxxxxx" :aria-invalid="Boolean(fieldErrors.phone)">
+                    <FieldError :errors="fieldErrors.phone" />
+                </label>
+            </section>
+
+            <section class="merchant-card p-4 sm:p-5">
+                <div class="flex items-center gap-2">
+                    <span class="flex h-8 w-8 items-center justify-center rounded-xl bg-info-50 text-info-600"><AppIcon name="link" size="sm" /></span>
+                    <div>
+                        <h2 class="text-sm font-bold text-ink">Lokasi & layanan</h2>
+                        <p class="text-xs text-muted">Alamat, Maps, dan estimasi waktu.</p>
+                    </div>
+                </div>
+
+                <label class="merchant-label mt-4">
+                    Alamat / lokasi
+                    <textarea v-model="form.address" class="merchant-input min-h-20 resize-y" rows="2" maxlength="1000" placeholder="Alamat lengkap toko" />
+                    <FieldError :errors="fieldErrors.address" />
+                </label>
+
+                <label class="merchant-label mt-3">
+                    Link Google Maps
+                    <input v-model="form.google_maps_url" class="merchant-input" type="url" placeholder="https://maps.google.com/..." :aria-invalid="Boolean(fieldErrors.google_maps_url)">
+                    <FieldError :errors="fieldErrors.google_maps_url" />
+                </label>
+
+                <div class="mt-3 grid grid-cols-2 gap-3">
+                    <label class="merchant-label">
+                        Waktu layanan (menit)
+                        <input v-model.number="form.avg_service_time" class="merchant-input" type="number" min="1" max="240" required :aria-invalid="Boolean(fieldErrors.avg_service_time)">
+                        <FieldError :errors="fieldErrors.avg_service_time" />
+                    </label>
+                    <label class="merchant-label">
+                        Prefix antrean
+                        <input v-model="form.queue_prefix" class="merchant-input uppercase" required maxlength="5" :aria-invalid="Boolean(fieldErrors.queue_prefix)">
+                        <FieldError :errors="fieldErrors.queue_prefix" />
+                    </label>
+                </div>
+
+                <label class="merchant-label mt-3">
+                    Mode toko
+                    <select v-model="form.ordering_mode" class="merchant-input" required :aria-invalid="Boolean(fieldErrors.ordering_mode)">
+                        <option value="queue_and_order">Antrean dan pesanan</option>
+                        <option value="queue_only">Antrean saja</option>
+                    </select>
+                    <FieldError :errors="fieldErrors.ordering_mode" />
+                </label>
+            </section>
+
+            <p v-if="error" role="alert" class="rounded-2xl border border-brand-200 bg-brand-50 p-3 text-sm text-brand-700">{{ error }}</p>
+
+            <button type="submit" class="merchant-btn-primary w-full" :disabled="saving" :aria-busy="saving">
+                <span v-if="saving" class="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
+                <AppIcon v-else name="check" size="sm" :stroke-width="2.2" />
+                {{ saving ? 'Menyimpan...' : 'Simpan perubahan' }}
+            </button>
+        </form>
+    </section>
+</template>
+
+<script setup>
+import { onMounted, reactive, ref } from 'vue';
+import { RouterLink } from 'vue-router';
+import { errorMessage, loadProfile, updateProfile } from '../api';
+import AppIcon from '../components/AppIcon.vue';
+import FieldError from '../components/FieldError.vue';
+import { useMerchantContext } from '../composables/useMerchantContext';
+import { toProfilePayload } from '../profilePayload';
+import { useToast } from '../toast';
+
+const toast = useToast();
+const { refresh } = useMerchantContext();
+const profile = ref(null);
+const loading = ref(true);
+const saving = ref(false);
+const error = ref('');
+const loadError = ref('');
+const fieldErrors = ref({});
+const form = reactive({ name: '', description: '', phone: '', address: '', google_maps_url: '', avg_service_time: 10, queue_prefix: '', ordering_mode: 'queue_and_order' });
+
+function setForm(value) {
+    profile.value = value;
+    Object.assign(form, toProfilePayload(value));
+}
+
+async function load() {
+    try {
+        setForm(await loadProfile());
+        loadError.value = '';
+    } catch (exception) {
+        loadError.value = errorMessage(exception);
+    } finally {
+        loading.value = false;
+    }
+}
+
+async function save() {
+    if (saving.value) return;
+
+    saving.value = true;
+    error.value = '';
+    fieldErrors.value = {};
+
+    try {
+        setForm(await updateProfile(toProfilePayload(form)));
+        toast.success('Profil toko berhasil disimpan.');
+        await refresh({ silent: true });
+    } catch (exception) {
+        fieldErrors.value = exception?.response?.data?.errors ?? {};
+        error.value = Object.keys(fieldErrors.value).length ? 'Periksa kolom yang ditandai.' : errorMessage(exception);
+        toast.error(error.value);
+    } finally {
+        saving.value = false;
+    }
+}
+
+onMounted(load);
+</script>

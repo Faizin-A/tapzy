@@ -10,6 +10,7 @@ use App\Services\QrCode\QrCodeService;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
 
@@ -84,6 +85,7 @@ class NfcCardManagementService
                     $card = new NfcCard([
                         'card_uid' => $attributes['card_uid'],
                         'public_token_hash' => $this->tokenGenerator->hash($publicToken),
+                        'public_token_encrypted' => Crypt::encryptString($publicToken),
                         'label' => $attributes['label'],
                         'type' => $attributes['type'],
                         'is_active' => false,
@@ -103,7 +105,7 @@ class NfcCardManagementService
                         $userAgent,
                     );
 
-                    $publicUrl = url('/api/v1/public/nfc/'.$publicToken);
+                    $publicUrl = url('/t/'.$publicToken);
                     $qrCode = $this->qrCodeService->generate($publicUrl);
 
                     return [
@@ -235,6 +237,62 @@ class NfcCardManagementService
                 $ipAddress,
                 $userAgent,
             );
+        });
+    }
+
+    public function publicUrl(NfcCard $card): string
+    {
+        if ($card->trashed() || ! is_string($card->public_token_encrypted) || $card->public_token_encrypted === '') {
+            throw ValidationException::withMessages([
+                'public_url' => 'URL tidak tersedia untuk kartu ini. Kartu lama perlu diterbitkan ulang.',
+            ]);
+        }
+
+        try {
+            $token = Crypt::decryptString($card->public_token_encrypted);
+        } catch (\Illuminate\Contracts\Encryption\DecryptException) {
+            throw ValidationException::withMessages([
+                'public_url' => 'URL kartu tidak dapat dibuka. Hubungi administrator.',
+            ]);
+        }
+
+        if (! preg_match('/^[A-Za-z0-9]{40}$/', $token)) {
+            throw ValidationException::withMessages([
+                'public_url' => 'URL kartu tidak valid. Hubungi administrator.',
+            ]);
+        }
+
+        return url('/t/'.$token);
+    }
+
+    public function forceDeleteIfUnreferenced(
+        NfcCard $card,
+        User $actor,
+        ?string $ipAddress = null,
+        ?string $userAgent = null,
+    ): void {
+        DB::transaction(function () use ($card, $actor, $ipAddress, $userAgent): void {
+            $locked = NfcCard::withTrashed()->whereKey($card->getKey())->lockForUpdate()->firstOrFail();
+            $referenced = DB::table('queues')->where('nfc_card_id', $locked->getKey())->exists()
+                || DB::table('orders')->where('nfc_card_id', $locked->getKey())->exists();
+
+            if ($referenced) {
+                throw ValidationException::withMessages([
+                    'nfc_card' => 'Kartu memiliki histori antrean atau pesanan; gunakan arsip/nonaktifkan.',
+                ]);
+            }
+
+            $this->auditLogService->recordNfcCard(
+                'nfc_card.force_deleted',
+                $locked,
+                $actor,
+                $this->auditLogService->nfcCardSnapshot($locked),
+                ['permanently_deleted' => true],
+                $ipAddress,
+                $userAgent,
+            );
+
+            $locked->forceDelete();
         });
     }
 

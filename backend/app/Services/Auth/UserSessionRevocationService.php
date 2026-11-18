@@ -11,6 +11,55 @@ use OverflowException;
 
 class UserSessionRevocationService
 {
+    public function permanentlyDelete(User $user, Closure $delete): ?bool
+    {
+        if (! $user->exists || $user->getKey() === null) return null;
+
+        $connection = $user->getConnection();
+        $sessions = $this->databaseSessionPurgeConnection($connection);
+        $deleted = $connection->transaction(function () use ($user, $delete, $connection, $sessions): User|false {
+            $locked = $this->lockUser($user, $connection);
+            if ($sessions !== null) $this->purgeSessions($sessions, (int) $locked->getKey());
+            if (! $delete($locked)) return false;
+            return $locked;
+        });
+
+        if (! $deleted instanceof User) return false;
+        $this->syncModel($user, $deleted);
+        return true;
+    }
+
+    public function rotateCredentials(User $user, ?string $currentSessionId): User
+    {
+        if (! $user->exists || $user->getKey() === null || $user->trashed()) {
+            throw new LogicException('Only an active persisted user can rotate credentials.');
+        }
+
+        $connection = $user->getConnection();
+        $sessionConnection = $this->databaseSessionPurgeConnection($connection);
+        $updatedUser = $connection->transaction(function () use ($user, $connection, $sessionConnection, $currentSessionId): User {
+            $locked = $this->lockUser($user, $connection);
+            $this->advanceGeneration($locked, $connection);
+
+            if ($sessionConnection !== null) {
+                $sessions = $sessionConnection->table(config('session.table', 'sessions'))
+                    ->where('user_id', $locked->getKey());
+
+                if ($currentSessionId !== null) {
+                    $sessions->where('id', '<>', $currentSessionId);
+                }
+
+                $sessions->delete();
+            }
+
+            return $locked->fresh();
+        });
+
+        $this->syncModel($user, $updatedUser);
+
+        return $user;
+    }
+
     /**
      * @param  Closure(User): bool|null  $softDelete
      */

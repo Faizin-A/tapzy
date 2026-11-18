@@ -15,6 +15,7 @@ class AuthUserResource extends JsonResource
         return [
             'id' => $this->id,
             'name' => $this->name,
+            'username' => $this->username,
             'email' => $this->email,
             'role' => $this->role,
             'store' => $this->when($this->role === 'merchant', function (): ?array {

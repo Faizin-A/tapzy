@@ -3,7 +3,7 @@
         <div class="flex items-center gap-3">
             <RouterLink
                 :to="{ name: 'cart', params: { token: storeToken } }"
-                class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-stone-200 bg-white text-stone-600 shadow-sm"
+                class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-line bg-white text-muted shadow-sm"
                 aria-label="Kembali ke keranjang"
             >
                 <svg viewBox="0 0 24 24" fill="none" class="h-5 w-5" aria-hidden="true">
@@ -18,91 +18,91 @@
             </RouterLink>
 
             <div class="min-w-0 flex-1">
-                <h1 class="text-lg font-semibold text-stone-900">Konfirmasi Pesanan</h1>
-                <p class="text-xs text-stone-500">{{ storeName }} · Antrean {{ queueLabel }}</p>
+                <h1 class="text-lg font-semibold text-ink">Konfirmasi Pesanan</h1>
+                <p class="text-xs text-muted">{{ storeName }} · Antrean {{ queueLabel }}</p>
             </div>
         </div>
 
         <section
             v-if="isEmpty"
-            class="mt-5 rounded-2xl border border-stone-200 bg-white p-6 text-center shadow-sm"
+            class="mt-5 rounded-2xl border border-line bg-white p-6 text-center shadow-sm"
         >
-            <h2 class="text-base font-semibold text-stone-900">Keranjang masih kosong</h2>
-            <p class="mt-2 text-sm leading-6 text-stone-600">
+            <h2 class="text-base font-semibold text-ink">Keranjang masih kosong</h2>
+            <p class="mt-2 text-sm leading-6 text-muted">
                 Pilih menu terlebih dahulu sebelum membuat pesanan.
             </p>
             <RouterLink
                 :to="{ name: 'menu', params: { token: storeToken } }"
-                class="mt-4 inline-flex min-h-11 items-center justify-center rounded-xl bg-emerald-700 px-4 text-sm font-semibold text-white"
+                class="mt-4 inline-flex min-h-11 items-center justify-center rounded-xl bg-brand-600 px-4 text-sm font-semibold text-white"
             >
                 Lihat menu
             </RouterLink>
         </section>
 
         <template v-else>
-            <section class="mt-4 rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
-                <h2 class="text-sm font-semibold text-stone-900">Toko dan antrean</h2>
+            <section class="mt-4 rounded-2xl border border-line bg-white p-4 shadow-sm">
+                <h2 class="text-sm font-semibold text-ink">Toko dan antrean</h2>
                 <dl class="mt-3 space-y-2 text-sm">
                     <div class="flex justify-between gap-3">
-                        <dt class="text-stone-500">Toko</dt>
-                        <dd class="text-right font-medium text-stone-900">{{ storeName }}</dd>
+                        <dt class="text-muted">Toko</dt>
+                        <dd class="text-right font-medium text-ink">{{ storeName }}</dd>
                     </div>
                     <div class="flex justify-between gap-3">
-                        <dt class="text-stone-500">Nomor antrean</dt>
-                        <dd class="font-semibold text-emerald-700">{{ queueLabel }}</dd>
+                        <dt class="text-muted">Nomor antrean</dt>
+                        <dd class="font-semibold text-brand-600">{{ queueLabel }}</dd>
                     </div>
                     <div v-if="customerName" class="flex justify-between gap-3">
-                        <dt class="text-stone-500">Nama</dt>
-                        <dd class="text-right font-medium text-stone-900">{{ customerName }}</dd>
+                        <dt class="text-muted">Nama</dt>
+                        <dd class="text-right font-medium text-ink">{{ customerName }}</dd>
                     </div>
                     <div v-if="customerPhone" class="flex justify-between gap-3">
-                        <dt class="text-stone-500">Telepon</dt>
-                        <dd class="text-right font-medium text-stone-900">{{ customerPhone }}</dd>
+                        <dt class="text-muted">Telepon</dt>
+                        <dd class="text-right font-medium text-ink">{{ customerPhone }}</dd>
                     </div>
                 </dl>
             </section>
 
-            <section class="mt-4 rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
-                <h2 class="text-sm font-semibold text-stone-900">Rincian pesanan</h2>
+            <section class="mt-4 rounded-2xl border border-line bg-white p-4 shadow-sm">
+                <h2 class="text-sm font-semibold text-ink">Rincian pesanan</h2>
                 <ul class="mt-3 divide-y divide-stone-100">
                     <li v-for="item in items" :key="item.product_id" class="py-3 first:pt-0 last:pb-0">
                         <div class="flex items-start justify-between gap-3">
                             <div class="min-w-0">
-                                <p class="text-sm font-semibold text-stone-900">
+                                <p class="text-sm font-semibold text-ink">
                                     {{ item.name }}
                                 </p>
-                                <p class="mt-0.5 text-xs text-stone-500">
+                                <p class="mt-0.5 text-xs text-muted">
                                     {{ item.quantity }} × {{ formatRupiah(item.price) }}
                                 </p>
-                                <p v-if="item.notes" class="mt-1 text-xs leading-5 text-amber-700">
+                                <p v-if="item.notes" class="mt-1 text-xs leading-5 text-warning-700">
                                     Catatan: {{ item.notes }}
                                 </p>
                             </div>
-                            <span class="shrink-0 text-sm font-semibold text-stone-900">
+                            <span class="shrink-0 text-sm font-semibold text-ink">
                                 {{ formatCents(toCents(item.price) * item.quantity) }}
                             </span>
                         </div>
                     </li>
                 </ul>
 
-                <div v-if="orderNotes" class="mt-3 rounded-xl bg-stone-50 px-3 py-2">
-                    <p class="text-xs font-medium text-stone-500">Catatan pesanan</p>
+                <div v-if="orderNotes" class="mt-3 rounded-xl bg-canvas px-3 py-2">
+                    <p class="text-xs font-medium text-muted">Catatan pesanan</p>
                     <p class="mt-1 whitespace-pre-line text-sm leading-6 text-stone-800">
                         {{ orderNotes }}
                     </p>
                 </div>
             </section>
 
-            <section class="mt-4 rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
+            <section class="mt-4 rounded-2xl border border-line bg-white p-4 shadow-sm">
                 <div class="flex items-center justify-between gap-3 text-sm">
-                    <span class="text-stone-600">Jumlah item</span>
-                    <span class="font-semibold text-stone-900">{{ itemCount }}</span>
+                    <span class="text-muted">Jumlah item</span>
+                    <span class="font-semibold text-ink">{{ itemCount }}</span>
                 </div>
-                <div class="mt-3 flex items-center justify-between gap-3 border-t border-stone-200 pt-3">
-                    <span class="text-sm font-semibold text-stone-900">Total perkiraan</span>
-                    <span class="text-lg font-bold text-emerald-700">{{ subtotalLabel }}</span>
+                <div class="mt-3 flex items-center justify-between gap-3 border-t border-line pt-3">
+                    <span class="text-sm font-semibold text-ink">Total perkiraan</span>
+                    <span class="text-lg font-bold text-brand-600">{{ subtotalLabel }}</span>
                 </div>
-                <p class="mt-2 text-xs leading-5 text-stone-500">
+                <p class="mt-2 text-xs leading-5 text-muted">
                     Total akhir dihitung oleh sistem toko. Pembayaran dilakukan langsung di toko.
                 </p>
             </section>
@@ -138,7 +138,7 @@
 
             <button
                 type="button"
-                class="mt-4 inline-flex min-h-12 w-full items-center justify-center rounded-xl bg-emerald-700 px-4 text-sm font-semibold text-white transition hover:bg-emerald-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-stone-300 disabled:text-stone-600"
+                class="mt-4 inline-flex min-h-12 w-full items-center justify-center rounded-xl bg-brand-600 px-4 text-sm font-semibold text-white transition hover:bg-brand-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-stone-300 disabled:text-muted"
                 :disabled="isSubmitting || isEmpty"
                 @click="submitOrder"
             >

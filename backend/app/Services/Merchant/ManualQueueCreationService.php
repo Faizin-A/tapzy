@@ -2,6 +2,7 @@
 
 namespace App\Services\Merchant;
 
+use App\Events\QueueChanged;
 use App\Exceptions\IdempotencyPayloadMismatchException;
 use App\Exceptions\OrderingDisabledException;
 use App\Models\Queue;
@@ -49,7 +50,8 @@ class ManualQueueCreationService
         }
 
         try {
-            return DB::transaction(function () use ($store, $name, $phone, $data, $items, $keyHash, $payloadHash): Queue {
+            $created = false;
+            $queue = DB::transaction(function () use (&$created, $store, $name, $phone, $data, $items, $keyHash, $payloadHash): Queue {
                 $session = QueueSession::withoutGlobalScope(TenantScope::class)
                     ->where('store_id', $store->id)->where('status', 'active')->lockForUpdate()->first();
                 if ($session === null) {
@@ -89,6 +91,7 @@ class ManualQueueCreationService
                 $queue->idempotency_key_hash = $keyHash;
                 $queue->request_payload_hash = $payloadHash;
                 $queue->save();
+                $created = true;
 
                 $history = new QueueStatusHistory;
                 $history->queue_id = $queue->id;
@@ -108,6 +111,12 @@ class ManualQueueCreationService
 
                 return $queue->fresh('order');
             });
+
+            if ($created) {
+                QueueChanged::dispatchForStore($store, 'queue.created');
+            }
+
+            return $queue;
         } catch (QueryException $exception) {
             if ($exception->getCode() === '23000' && str_contains($exception->getMessage(), 'uq_store_queue_idempotency')) {
                 $existing = Queue::withoutGlobalScope(TenantScope::class)->where('store_id', $store->id)->where('idempotency_key_hash', $keyHash)->first();

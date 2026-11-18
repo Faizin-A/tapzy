@@ -2,6 +2,7 @@
 
 namespace App\Services\Merchant;
 
+use App\Events\QueueChanged;
 use App\Models\Queue;
 use App\Models\QueueSession;
 use App\Models\QueueStatusHistory;
@@ -30,7 +31,7 @@ class QueueSessionManagementService
 
     public function open(Store $store, User $actor, ?string $ip = null, ?string $userAgent = null): QueueSession
     {
-        return DB::transaction(function () use ($store, $actor, $ip, $userAgent): QueueSession {
+        $session = DB::transaction(function () use ($store, $actor, $ip, $userAgent): QueueSession {
             $lockedStore = Store::query()->whereKey($store->id)->lockForUpdate()->firstOrFail();
             if (QueueSession::query()->where('store_id', $lockedStore->id)->where('status', 'active')->exists()) {
                 throw new ConflictHttpException('Queue session masih aktif.');
@@ -48,11 +49,15 @@ class QueueSessionManagementService
 
             return $session->fresh();
         });
+
+        QueueChanged::dispatchForStore($store, 'queue_session.opened');
+
+        return $session;
     }
 
     public function close(Store $store, User $actor, ?string $ip = null, ?string $userAgent = null): QueueSession
     {
-        return DB::transaction(function () use ($store, $actor, $ip, $userAgent): QueueSession {
+        $session = DB::transaction(function () use ($store, $actor, $ip, $userAgent): QueueSession {
             $lockedStore = Store::query()->whereKey($store->id)->lockForUpdate()->firstOrFail();
             $session = QueueSession::query()->where('store_id', $lockedStore->id)->where('status', 'active')->lockForUpdate()->first();
             if ($session === null) throw new ConflictHttpException('Tidak ada session aktif.');
@@ -65,11 +70,15 @@ class QueueSessionManagementService
 
             return $session->fresh();
         });
+
+        QueueChanged::dispatchForStore($store, 'queue_session.closed');
+
+        return $session;
     }
 
     public function reset(Store $store, User $actor, ?string $ip = null, ?string $userAgent = null): QueueSession
     {
-        return DB::transaction(function () use ($store, $actor, $ip, $userAgent): QueueSession {
+        $session = DB::transaction(function () use ($store, $actor, $ip, $userAgent): QueueSession {
             $lockedStore = Store::query()->whereKey($store->id)->lockForUpdate()->firstOrFail();
             $oldSession = QueueSession::query()->where('store_id', $lockedStore->id)->where('status', 'active')->lockForUpdate()->first();
             if ($oldSession === null) throw new ConflictHttpException('Tidak ada session aktif.');
@@ -113,6 +122,10 @@ class QueueSessionManagementService
 
             return $newSession->fresh();
         });
+
+        QueueChanged::dispatchForStore($store, 'queue_session.reset');
+
+        return $session;
     }
 
     private function uniqueSessionCode(int $storeId): string

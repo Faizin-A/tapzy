@@ -2,12 +2,14 @@
 
 namespace Tests\Feature\Customer;
 
+use App\Events\QueueChanged;
 use App\Models\Queue;
 use App\Models\QueueStatusHistory;
 use App\Models\Scopes\TenantScope;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -74,6 +76,7 @@ class CustomerQueueCreationTest extends TestCase
                 $table->unsignedBigInteger('store_id');
                 $table->string('card_uid', 100)->unique();
                 $table->char('public_token_hash', 64)->unique();
+                $table->text('public_token_encrypted')->nullable();
                 $table->string('label', 100);
                 $table->string('type')->default('table');
                 $table->boolean('is_active')->default(true);
@@ -171,6 +174,7 @@ class CustomerQueueCreationTest extends TestCase
 
     public function test_can_create_queue_with_minimal_payload(): void
     {
+        Event::fake();
         $plainToken = Str::random(40);
         $fixture = $this->seedStoreWithActiveSessionAndCard($plainToken);
 
@@ -216,6 +220,12 @@ class CustomerQueueCreationTest extends TestCase
         $this->assertSame('waiting', $history->new_status);
         $this->assertNull($history->changed_by_user_id);
         $this->assertSame('Tiket antrean dibuat oleh pelanggan melalui NFC/QR', $history->notes);
+        Event::assertDispatchedTimes(QueueChanged::class, 1);
+        Event::assertDispatched(QueueChanged::class, function (QueueChanged $event) use ($plainToken): bool {
+            return collect($event->broadcastOn())->contains(
+                fn ($channel): bool => $channel->name === 'public-stores.'.hash('sha256', $plainToken).'.queue-updates'
+            );
+        });
     }
 
     public function test_can_create_queue_with_full_payload_and_phone_normalization(): void
@@ -337,6 +347,7 @@ class CustomerQueueCreationTest extends TestCase
 
     public function test_idempotent_replay_with_same_key_returns_200_and_original_access_token(): void
     {
+        Event::fake();
         $plainToken = Str::random(40);
         $fixture = $this->seedStoreWithActiveSessionAndCard($plainToken);
 
@@ -376,6 +387,7 @@ class CustomerQueueCreationTest extends TestCase
         // Assert exactly one queue record exists
         $count = Queue::withoutGlobalScope(TenantScope::class)->where('store_id', $fixture->storeId)->count();
         $this->assertSame(1, $count);
+        Event::assertDispatchedTimes(QueueChanged::class, 1);
     }
 
     public function test_replay_with_unrecoverable_ciphertext_returns_generic_conflict(): void

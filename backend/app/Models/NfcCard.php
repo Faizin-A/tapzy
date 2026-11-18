@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 #[Fillable([
     'card_uid',
     'public_token_hash',
+    'public_token_encrypted',
     'label',
     'type',
     'is_active',
@@ -26,6 +27,7 @@ class NfcCard extends Model
     protected $hidden = [
         'card_uid',
         'public_token_hash',
+        'public_token_encrypted',
     ];
 
     protected function casts(): array

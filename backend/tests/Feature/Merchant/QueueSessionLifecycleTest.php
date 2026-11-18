@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Merchant;
 
+use App\Events\QueueChanged;
 use App\Models\Store;
 use App\Models\User;
 use App\Services\Audit\AuditLogService;
@@ -9,6 +10,7 @@ use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Schema;
 use Tests\Support\InteractsWithPrefixedMySqlDatabase;
 use Tests\TestCase;
@@ -33,6 +35,7 @@ class QueueSessionLifecycleTest extends TestCase
             '0001_01_01_000000_create_users_table.php',
             '2026_11_06_000000_create_stores_table.php',
             '2026_11_06_000002_create_nfc_cards_table.php',
+            '2026_11_15_000001_add_encrypted_public_token_to_nfc_cards.php',
             '2026_11_06_000003_create_queue_sessions_table.php',
             '2026_11_06_000004_create_queues_table.php',
             '2026_11_06_000006_create_orders_table.php',
@@ -115,6 +118,7 @@ class QueueSessionLifecycleTest extends TestCase
 
     public function test_merchant_can_open_close_and_reset_session_with_business_rules(): void
     {
+        Event::fake();
         [$store, $merchant] = $this->merchantFixture('lifecycle');
         $request = $this->merchantRequest($merchant);
 
@@ -152,6 +156,8 @@ class QueueSessionLifecycleTest extends TestCase
 
         $request->patchJson('/api/v1/merchant/queue-session/close')->assertOk()->assertJsonPath('data.status', 'closed');
         $this->assertSame(1, DB::table('audit_logs')->where('action', AuditLogService::QUEUE_SESSION_CLOSED)->count());
+        Event::assertDispatchedTimes(QueueChanged::class, 3);
+        Event::assertDispatched(QueueChanged::class, fn (QueueChanged $event): bool => $event->broadcastWith()['reason'] === 'queue_session.reset');
     }
 
     public function test_session_endpoint_is_tenant_scoped_and_store_id_is_rejected(): void

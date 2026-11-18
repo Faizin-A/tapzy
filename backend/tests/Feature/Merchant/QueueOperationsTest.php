@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Merchant;
 
+use App\Events\QueueChanged;
 use App\Models\Store;
 use App\Models\User;
 use App\Services\Merchant\QueueManagementService;
@@ -10,6 +11,7 @@ use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
@@ -24,7 +26,7 @@ class QueueOperationsTest extends TestCase
     private array $migrations = [];
 
     private const TABLES = [
-        'queue_status_histories', 'orders', 'queues', 'queue_sessions', 'nfc_cards',
+        'order_items', 'queue_status_histories', 'orders', 'queues', 'queue_sessions', 'nfc_cards',
         'audit_logs', 'users', 'stores', 'products', 'sessions', 'password_reset_tokens',
     ];
 
@@ -47,9 +49,12 @@ class QueueOperationsTest extends TestCase
 
         foreach ([
             '2026_11_06_000002_create_nfc_cards_table.php',
+            '2026_11_15_000001_add_encrypted_public_token_to_nfc_cards.php',
             '2026_11_06_000003_create_queue_sessions_table.php',
             '2026_11_06_000004_create_queues_table.php',
+            '2026_11_06_000005_create_products_table.php',
             '2026_11_06_000006_create_orders_table.php',
+            '2026_11_06_000007_create_order_items_table.php',
             '2026_11_06_000008_create_queue_status_histories_table.php',
             '2026_11_06_000009_create_audit_logs_table.php',
             '2026_11_06_000010_add_session_generation_to_users_table.php',
@@ -76,6 +81,7 @@ class QueueOperationsTest extends TestCase
 
     public function test_merchant_can_list_and_transition_queue_with_order_completion(): void
     {
+        Event::fake();
         [$store, $merchant] = $this->merchantFixture('operations');
         $sessionId = $this->insertSession($store->id);
         $queueId = $this->insertQueue($store->id, $sessionId, 1, 'waiting');
@@ -105,6 +111,85 @@ class QueueOperationsTest extends TestCase
 
         $this->assertSame('completed', DB::table('orders')->where('queue_id', $queueId)->value('status'));
         $this->assertSame(3, DB::table('queue_status_histories')->where('queue_id', $queueId)->count());
+        Event::assertDispatchedTimes(QueueChanged::class, 3);
+    }
+
+    public function test_skip_and_cancel_apply_the_existing_transitions(): void
+    {
+        Event::fake();
+        [$store, $merchant] = $this->merchantFixture('skip-cancel');
+        $sessionId = $this->insertSession($store->id);
+        $skipQueueId = $this->insertQueue($store->id, $sessionId, 1, 'called');
+        $cancelQueueId = $this->insertQueue($store->id, $sessionId, 2, 'called');
+
+        $this->merchantRequest($merchant)->postJson("/api/v1/merchant/queues/{$skipQueueId}/skip")
+            ->assertOk()->assertJsonPath('data.status', 'skipped');
+        $this->merchantRequest($merchant)->postJson("/api/v1/merchant/queues/{$skipQueueId}/call")
+            ->assertOk()->assertJsonPath('data.status', 'called');
+        $this->merchantRequest($merchant)->postJson("/api/v1/merchant/queues/{$cancelQueueId}/cancel")
+            ->assertOk()->assertJsonPath('data.status', 'cancelled');
+
+        $this->assertSame('called', DB::table('queues')->where('id', $skipQueueId)->value('status'));
+        $this->assertSame('cancelled', DB::table('queues')->where('id', $cancelQueueId)->value('status'));
+        $this->assertSame(2, DB::table('queue_status_histories')->where('queue_id', $skipQueueId)->count());
+        $this->assertSame(1, DB::table('queue_status_histories')->where('queue_id', $cancelQueueId)->count());
+        Event::assertDispatchedTimes(QueueChanged::class, 3);
+    }
+
+    public function test_queue_detail_includes_order_items_and_stays_tenant_scoped(): void
+    {
+        [$store, $merchant] = $this->merchantFixture('detail-items');
+        [$otherStore, $otherMerchant] = $this->merchantFixture('detail-other');
+        $sessionId = $this->insertSession($store->id);
+        $queueId = $this->insertQueue($store->id, $sessionId, 1, 'called');
+        $otherSessionId = $this->insertSession($otherStore->id);
+        $otherQueueId = $this->insertQueue($otherStore->id, $otherSessionId, 1, 'waiting');
+
+        $productId = DB::table('products')->insertGetId([
+            'store_id' => $store->id,
+            'name' => 'Dimsum Spesial',
+            'price' => 5000,
+            'is_active' => true,
+            'is_available' => true,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $orderId = DB::table('orders')->insertGetId([
+            'order_code' => 'ORD-DETAIL-ITEMS',
+            'store_id' => $store->id,
+            'queue_id' => $queueId,
+            'customer_name' => 'Budi',
+            'total_items' => 4,
+            'subtotal' => 20000,
+            'total_price' => 20000,
+            'status' => 'pending',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        DB::table('order_items')->insert([
+            'order_id' => $orderId,
+            'product_id' => $productId,
+            'product_name_snapshot' => 'Dimsum Spesial',
+            'unit_price_snapshot' => 5000,
+            'quantity' => 4,
+            'subtotal' => 20000,
+            'notes' => 'Tanpa saus',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->merchantRequest($merchant)->getJson("/api/v1/merchant/queues/{$queueId}")
+            ->assertOk()
+            ->assertJsonPath('data.order.items.0.product_name', 'Dimsum Spesial')
+            ->assertJsonPath('data.order.items.0.unit_price', '5000.00')
+            ->assertJsonPath('data.order.items.0.quantity', 4)
+            ->assertJsonPath('data.order.items.0.subtotal', '20000.00')
+            ->assertJsonPath('data.order.items.0.notes', 'Tanpa saus');
+
+        $this->merchantRequest($otherMerchant)->getJson("/api/v1/merchant/queues/{$queueId}")
+            ->assertNotFound();
+        $this->merchantRequest($merchant)->getJson("/api/v1/merchant/queues/{$otherQueueId}")
+            ->assertNotFound();
     }
 
     public function test_queue_operations_are_tenant_scoped_and_invalid_transitions_are_rejected(): void

@@ -38,6 +38,7 @@ class StoreManagementService
 
     private const UPDATE_FIELDS = [
         'name',
+        'slug',
         'description',
         'phone',
         'address',
@@ -127,7 +128,19 @@ class StoreManagementService
             $locked = Store::query()->whereKey($store->getKey())->lockForUpdate()->firstOrFail();
             $oldValues = $this->auditLogService->storeSnapshot($locked);
 
-            $locked->fill(Arr::only($data, self::UPDATE_FIELDS));
+            $update = Arr::only($data, self::UPDATE_FIELDS);
+            if (array_key_exists('slug', $update)) {
+                $slug = Str::slug((string) $update['slug']);
+                if ($slug === '') {
+                    throw ValidationException::withMessages(['slug' => 'Slug tidak valid.']);
+                }
+                $slug = Str::limit($slug, self::MAX_SLUG_LENGTH, '');
+                if (Store::withTrashed()->where('slug', $slug)->where($locked->getKeyName(), '<>', $locked->getKey())->exists()) {
+                    throw ValidationException::withMessages(['slug' => 'Slug sudah digunakan.']);
+                }
+                $update['slug'] = $slug;
+            }
+            $locked->fill($update);
 
             if (! $locked->isDirty()) {
                 return $locked;
@@ -246,6 +259,44 @@ class StoreManagementService
                 $ipAddress,
                 $userAgent,
             );
+        });
+    }
+
+    public function forceDeleteIfUnreferenced(
+        Store $store,
+        User $actor,
+        ?string $ipAddress = null,
+        ?string $userAgent = null,
+    ): void {
+        DB::transaction(function () use ($store, $actor, $ipAddress, $userAgent): void {
+            $locked = Store::withTrashed()->whereKey($store->getKey())->lockForUpdate()->firstOrFail();
+            if (DB::table('merchant_notifications')->where('store_id', $locked->getKey())->exists()) {
+                throw ValidationException::withMessages([
+                    'store' => 'Toko memiliki histori notifikasi; gunakan arsip/nonaktifkan untuk menjaga histori.',
+                ]);
+            }
+
+            $children = ['users', 'nfc_cards', 'queue_sessions', 'queues', 'products', 'orders'];
+
+            foreach ($children as $table) {
+                if (DB::table($table)->where('store_id', $locked->getKey())->exists()) {
+                    throw ValidationException::withMessages([
+                        'store' => 'Toko memiliki data terkait; gunakan arsip/nonaktifkan untuk menjaga histori.',
+                    ]);
+                }
+            }
+
+            $snapshot = $this->auditLogService->storeSnapshot($locked);
+            $this->auditLogService->record(
+                'store.force_deleted',
+                $locked,
+                $actor,
+                $snapshot,
+                ['permanently_deleted' => true],
+                $ipAddress,
+                $userAgent,
+            );
+            $locked->forceDelete();
         });
     }
 

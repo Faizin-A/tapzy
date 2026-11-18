@@ -71,6 +71,7 @@ class NfcCardManagementTest extends TestCase
                 $table->foreignId('store_id')->constrained()->restrictOnDelete();
                 $table->string('card_uid', 100)->unique();
                 $table->char('public_token_hash', 64)->unique();
+                $table->text('public_token_encrypted')->nullable();
                 $table->string('label', 100);
                 $table->string('type')->default('table');
                 $table->boolean('is_active')->default(false);
@@ -175,7 +176,7 @@ class NfcCardManagementTest extends TestCase
 
         $this->assertSame(40, strlen($token));
         $this->assertSame(hash('sha256', $token), $card->public_token_hash);
-        $this->assertSame(url('/api/v1/public/nfc/'.$token), $publicUrl);
+        $this->assertSame(url('/t/'.$token), $publicUrl);
         $this->assertNull($card->activated_at);
         $this->assertNull($card->deactivated_at);
 

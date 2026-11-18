@@ -1,4 +1,4 @@
-# TAPZY — Entity Relationship Diagram (ERD) & Architecture — v1.6 Final
+# TAPZY — Entity Relationship Diagram (ERD) & Architecture — v1.8 Final
 
 Dokumen ini mendefinisikan rancangan visual relasi antar tabel (ERD), dependensi foreign key, urutan migration, serta analisis integritas teknis basis data untuk platform SaaS **TAPZY** (NFC Smart Queue & Ordering Platform) berdasarkan audit koreksi kardinalitas v1.6.
 
@@ -28,14 +28,20 @@ erDiagram
     PRODUCTS |o--o{ ORDER_ITEMS : "menjadi referensi produk (product_id nullable, SET NULL)"
 
     USERS |o--o{ AUDIT_LOGS : "pelaku aksi sistem (user_id nullable, SET NULL jika user dihapus)"
+    STORES ||--o{ MERCHANT_NOTIFICATIONS : "notifikasi toko"
+    USERS ||--o{ MERCHANT_NOTIFICATIONS : "penerima notifikasi"
+    USERS |o--o{ MERCHANT_NOTIFICATIONS : "pengirim notifikasi (SET NULL)"
 
     USERS {
         bigint id PK
         string name
+        string username UK
         string email UK
         string password
         string role "super_admin | merchant"
         bigint store_id FK "nullable, ON DELETE RESTRICT"
+        boolean is_primary "satu primary merchant aktif per toko"
+        bigint primary_merchant_store_id "virtual unique untuk primary aktif"
         timestamp created_at
         timestamp updated_at
         timestamp deleted_at "soft delete; user terhapus tidak dapat autentikasi dashboard"
@@ -64,6 +70,7 @@ erDiagram
         bigint store_id FK "ON DELETE RESTRICT"
         string card_uid UK "unik global termasuk soft-deleted"
         char public_token_hash UK "SHA-256 hash"
+        text public_token_encrypted "nullable; ciphertext Laravel untuk URL admin"
         string label
         string type "table | queue_kiosk | counter"
         boolean is_active "status kartu"
@@ -74,6 +81,22 @@ erDiagram
         timestamp updated_at
         timestamp deleted_at "soft delete kartu"
         bigint active_store_id "virtual column unique; satu kartu non-deleted per Store"
+    }
+
+    MERCHANT_NOTIFICATIONS {
+        bigint id PK
+        bigint store_id FK "ON DELETE RESTRICT"
+        bigint recipient_user_id FK "ON DELETE RESTRICT"
+        bigint sender_user_id FK "nullable, ON DELETE SET NULL"
+        string type
+        string title
+        text body
+        json data
+        datetime expires_at_snapshot
+        smallint warning_days
+        char dedupe_key UK
+        timestamp sent_at
+        timestamp read_at
     }
 
     QUEUE_SESSIONS {
@@ -207,6 +230,9 @@ Urutan Eksekusi Migration:
 13. xxxx_xx_xx_000009_create_queue_status_histories_table.php (FK -> queues [RESTRICT], users [SET NULL])
 14. xxxx_xx_xx_000010_create_audit_logs_table.php (FK -> stores [SET NULL], users [SET NULL])
 15. 2026_11_08_000000_add_nfc_card_integrity_constraints.php (UNIQUE global card_uid, virtual active_store_id, UNIQUE satu kartu non-deleted per Store)
+16. 2026_11_15_000000_add_username_and_primary_merchant_to_users_table.php (username unique, primary merchant)
+17. 2026_11_15_000001_add_encrypted_public_token_to_nfc_cards.php (ciphertext token NFC)
+18. 2026_11_15_000002_create_merchant_notifications_table.php (inbox merchant persisten)
 ```
 
 ---

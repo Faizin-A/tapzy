@@ -29,7 +29,11 @@ class StoreController extends Controller
     public function index(IndexStoreRequest $request): AnonymousResourceCollection
     {
         $validated = $request->validated();
-        $query = Store::query();
+        $query = Store::query()->withExists([
+            'users as has_primary_merchant' => fn ($users) => $users
+                ->where('role', 'merchant')
+                ->where('is_primary', true),
+        ]);
 
         $search = $validated['search'] ?? null;
         if ($search !== null && $search !== '') {
@@ -128,6 +132,20 @@ class StoreController extends Controller
         Gate::forUser($actor)->authorize('delete', $store);
 
         $this->storeManagementService->delete(
+            $store,
+            $actor,
+            $request->ip(),
+            $request->userAgent(),
+        );
+
+        return response()->noContent();
+    }
+
+    public function forceDestroy(Request $request, Store $store): Response
+    {
+        $actor = $this->actor($request);
+        Gate::forUser($actor)->authorize('forceDelete', $store);
+        $this->storeManagementService->forceDeleteIfUnreferenced(
             $store,
             $actor,
             $request->ip(),

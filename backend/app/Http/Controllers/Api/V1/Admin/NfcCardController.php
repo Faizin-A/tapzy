@@ -18,6 +18,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
 
 class NfcCardController extends Controller
 {
@@ -85,6 +86,16 @@ class NfcCardController extends Controller
         return NfcCardResource::make($nfcCard);
     }
 
+    public function showUrl(Request $request, NfcCard $nfcCard): JsonResponse
+    {
+        Gate::forUser($this->actor($request))->authorize('view', $nfcCard);
+
+        return response()->json([
+            'success' => true,
+            'data' => ['public_url' => $this->nfcCardManagementService->publicUrl($nfcCard)],
+        ]);
+    }
+
     public function update(UpdateNfcCardRequest $request, NfcCard $nfcCard): NfcCardResource
     {
         $card = $this->nfcCardManagementService->update(
@@ -117,6 +128,20 @@ class NfcCardController extends Controller
         Gate::forUser($actor)->authorize('delete', $nfcCard);
 
         $this->nfcCardManagementService->delete(
+            $nfcCard,
+            $actor,
+            $request->ip(),
+            $request->userAgent(),
+        );
+
+        return response()->noContent();
+    }
+
+    public function forceDestroy(Request $request, NfcCard $nfcCard): Response
+    {
+        $actor = $this->actor($request);
+        Gate::forUser($actor)->authorize('delete', $nfcCard);
+        $this->nfcCardManagementService->forceDeleteIfUnreferenced(
             $nfcCard,
             $actor,
             $request->ip(),

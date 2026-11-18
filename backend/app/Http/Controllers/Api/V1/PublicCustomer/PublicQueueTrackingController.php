@@ -27,4 +27,18 @@ class PublicQueueTrackingController extends Controller
 
         return PublicQueueTrackingResource::make($tracked);
     }
+
+
+    public function cancel(string $token): \Illuminate\Http\JsonResponse
+    {
+        $tracked = $this->trackingService->cancel($token);
+
+        if ($tracked === null) {
+            abort(404);
+        }
+
+        return PublicQueueTrackingResource::make($tracked)
+            ->response()
+            ->setStatusCode(200);
+    }
 }

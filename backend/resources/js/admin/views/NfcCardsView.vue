@@ -1,0 +1,208 @@
+<template>
+    <section>
+        <div class="flex flex-wrap items-end justify-between gap-3">
+            <div><p class="text-sm font-medium text-muted">TAPZY / Admin</p><h1 class="mt-1 text-2xl font-bold">Kartu NFC</h1><p class="mt-2 text-sm text-muted">Terbitkan kartu dan kelola statusnya.</p></div>
+            <button class="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white" @click="showForm = !showForm">{{ showForm ? 'Tutup form' : 'Terbitkan kartu' }}</button>
+        </div>
+
+        <aside v-if="oneTimeUrl" class="mt-5 rounded-xl border border-warning-300 bg-warning-50 p-4 text-warning-800">
+            <h2 class="font-semibold">URL kartu baru — tampil sekali</h2>
+            <p class="mt-1 text-sm">Simpan URL ini di tempat aman sekarang. Token tidak dapat diminta ulang setelah halaman ditutup.</p>
+            <code class="mt-3 block overflow-x-auto rounded-lg border border-warning-200 bg-white p-3 text-xs">{{ oneTimeUrl }}</code>
+            <div class="mt-3 flex flex-wrap items-center gap-3">
+                <button class="rounded-lg bg-warning-700 px-3 py-2 text-sm font-semibold text-white" @click="copyUrl">{{ copied ? 'Tersalin' : 'Salin URL' }}</button>
+                <span v-if="oneTimeCard" class="text-xs">{{ oneTimeCard.is_active ? 'Kartu aktif.' : 'Aktifkan kartu setelah URL disimpan.' }}</span>
+                <button v-if="oneTimeCard && !oneTimeCard.is_active" class="rounded-lg border border-warning-800 px-3 py-2 text-sm font-semibold" :disabled="activating" @click="activateIssuedCard">{{ activating ? 'Mengaktifkan…' : 'Aktifkan kartu' }}</button>
+            </div>
+        </aside>
+
+        <aside v-if="retrievedUrl" class="mt-5 rounded-xl border border-info-300 bg-info-50 p-4 text-info-900">
+            <h2 class="font-semibold">URL kartu {{ selectedCard?.label }}</h2>
+            <code class="mt-3 block overflow-x-auto rounded-lg border border-info-200 bg-white p-3 text-xs">{{ retrievedUrl }}</code>
+            <div class="mt-3 flex gap-2"><button class="rounded-lg bg-info-700 px-3 py-2 text-sm font-semibold text-white" @click="copyRetrievedUrl">{{ retrievedCopied ? 'Tersalin' : 'Salin URL' }}</button><button class="rounded-lg border border-info-800 px-3 py-2 text-sm" @click="retrievedUrl = ''">Tutup</button></div>
+        </aside>
+
+        <form v-if="editingCard" class="mt-5 grid gap-4 rounded-xl border border-line bg-white p-5 sm:grid-cols-2" @submit.prevent="saveCard">
+            <h2 class="font-semibold sm:col-span-2">Edit {{ editingCard.label }}</h2>
+            <label class="text-sm font-medium">Label<input v-model.trim="editForm.label" class="mt-1 block w-full rounded-lg border border-line px-3 py-2" maxlength="100" required></label>
+            <label class="text-sm font-medium">Jenis kartu<select v-model="editForm.type" class="mt-1 block w-full rounded-lg border border-line px-3 py-2"><option value="table">Meja</option><option value="queue_kiosk">Kiosk antrean</option><option value="counter">Konter</option></select></label>
+            <div class="flex gap-2 sm:col-span-2"><button class="rounded-lg bg-brand-600 px-4 py-2 text-sm text-white" :disabled="editingSaving">{{ editingSaving ? 'Menyimpan…' : 'Simpan' }}</button><button type="button" class="rounded-lg border px-4 py-2 text-sm" @click="editingCard = null">Batal</button></div>
+        </form>
+
+        <aside v-if="selectedCard" class="mt-5 rounded-xl border border-line bg-white p-5">
+            <h2 class="font-semibold">Detail kartu: {{ selectedCard.label }}</h2>
+            <p class="mt-2 text-sm text-muted">Toko {{ storeName(selectedCard.store_id) }} · {{ typeName(selectedCard.type) }} · {{ selectedCard.is_active ? 'Aktif' : 'Nonaktif' }}</p>
+            <p class="mt-1 text-xs text-muted">Diterbitkan {{ formatDate(selectedCard.created_at) }} · Diaktifkan {{ formatDate(selectedCard.activated_at) }} · Terakhir digunakan {{ formatDate(selectedCard.last_used_at) }}</p>
+            <button class="mt-3 rounded-lg border px-3 py-2 text-sm" @click="selectedCard = null">Tutup detail</button>
+        </aside>
+
+        <form v-if="showForm" class="mt-5 grid gap-4 rounded-xl border border-line bg-white p-5 shadow-sm sm:grid-cols-2" @submit.prevent="submit">
+            <label class="text-sm font-medium sm:col-span-2">Toko<select v-model.number="form.store_id" class="mt-1 block w-full rounded-lg border border-line px-3 py-2 font-normal outline-none focus:border-brand-500" required><option disabled value="">Pilih toko</option><option v-for="store in stores" :key="store.id" :value="store.id" :disabled="!store.is_active || store.is_expired">{{ store.name }} · #{{ store.id }}{{ store.is_active && !store.is_expired ? '' : ' (nonaktif)' }}</option></select></label>
+            <label class="text-sm font-medium">UID chip<input v-model.trim="form.card_uid" class="mt-1 block w-full rounded-lg border border-line px-3 py-2 font-mono font-normal outline-none focus:border-brand-500" autocomplete="off" required maxlength="100"></label>
+            <label class="text-sm font-medium">Label<input v-model.trim="form.label" class="mt-1 block w-full rounded-lg border border-line px-3 py-2 font-normal outline-none focus:border-brand-500" required maxlength="100" placeholder="Contoh: Meja 1"></label>
+            <label class="text-sm font-medium sm:col-span-2">Jenis kartu<select v-model="form.type" class="mt-1 block w-full rounded-lg border border-line px-3 py-2 font-normal outline-none focus:border-brand-500"><option value="table">Meja</option><option value="queue_kiosk">Kiosk antrean</option><option value="counter">Konter</option></select></label>
+            <p class="text-xs text-muted sm:col-span-2">Kartu baru dibuat nonaktif. URL publik hanya diterima sekali dari backend dan hanya disimpan sementara di halaman ini.</p>
+            <p v-if="formError" role="alert" class="rounded-lg bg-rose-50 p-3 text-sm text-rose-700 sm:col-span-2">{{ formError }}</p>
+            <div class="flex gap-2 sm:col-span-2"><button class="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60" :disabled="saving || stores.length === 0">{{ saving ? 'Menerbitkan…' : 'Terbitkan kartu' }}</button><button type="button" class="rounded-lg border px-4 py-2 text-sm" @click="showForm = false">Batal</button></div>
+        </form>
+
+        <p v-if="error" role="alert" class="mt-5 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{{ error }}</p>
+        <div class="mt-5 overflow-hidden rounded-xl border border-line bg-white shadow-sm">
+            <div class="flex flex-wrap gap-3 border-b border-line p-4">
+                <select v-model="storeFilter" class="min-w-48 flex-1 rounded-lg border border-line px-3 py-2 text-sm"><option value="">Semua toko</option><option v-for="store in stores" :key="store.id" :value="String(store.id)">{{ store.name }}</option></select>
+                <button class="rounded-lg border border-line px-4 py-2 text-sm" @click="loadCards">Muat ulang</button>
+            </div>
+            <div v-if="loading" class="p-8 text-center text-sm text-muted">Memuat kartu…</div>
+            <div v-else-if="cards.length === 0" class="p-8 text-center text-sm text-muted">Belum ada kartu NFC untuk filter ini.</div>
+            <div v-else class="divide-y divide-stone-100">
+                <article v-for="card in cards" :key="card.id" class="flex flex-wrap items-center justify-between gap-4 p-4 sm:px-5">
+                    <div class="min-w-48"><h2 class="font-semibold text-ink">{{ card.label }}</h2><p class="mt-1 text-xs text-muted">{{ storeName(card.store_id) }} · {{ typeName(card.type) }} · UID ••••{{ String(card.card_uid).slice(-4) }}</p><p class="mt-1 text-xs text-muted">Dibuat {{ formatDate(card.created_at) }}</p></div>
+                    <div class="flex flex-wrap items-center gap-2"><span class="rounded-full px-2.5 py-1 text-xs font-medium" :class="card.is_active ? 'bg-success-50 text-success-800' : 'bg-canvas text-muted'">{{ card.is_active ? 'Aktif' : 'Nonaktif' }}</span><button class="rounded-lg border border-line px-3 py-2 text-xs" :disabled="busyId === card.id" @click="showDetails(card)">Detail</button><button class="rounded-lg border border-info-300 px-3 py-2 text-xs" :disabled="busyId === card.id" @click="retrieveUrl(card)">Lihat URL</button><button class="rounded-lg border border-line px-3 py-2 text-xs" @click="beginEdit(card)">Edit</button><button class="rounded-lg border border-line px-3 py-2 text-xs font-medium" :disabled="busyId === card.id" @click="toggle(card)">{{ busyId === card.id ? 'Memproses…' : card.is_active ? 'Nonaktifkan' : 'Aktifkan' }}</button><button class="rounded-lg border border-line px-3 py-2 text-xs" :disabled="busyId === card.id" @click="archive(card)">Arsipkan</button><button class="rounded-lg border border-rose-300 px-3 py-2 text-xs text-rose-700" :disabled="busyId === card.id" @click="forceDelete(card)">Hapus permanen</button></div>
+                </article>
+            </div>
+        </div>
+    </section>
+</template>
+
+<script setup>
+import { onMounted, reactive, ref, watch } from 'vue';
+import { archiveNfcCard, createNfcCard, errorMessage, getNfcCard, getNfcCardUrl, listNfcCards, listStores, permanentlyDeleteNfcCard, updateNfcCard, updateNfcCardStatus } from '../api';
+
+const loading = ref(true);
+const saving = ref(false);
+const activating = ref(false);
+const copied = ref(false);
+const error = ref('');
+const formError = ref('');
+const stores = ref([]);
+const cards = ref([]);
+const storeFilter = ref('');
+const showForm = ref(false);
+const busyId = ref(null);
+const oneTimeUrl = ref('');
+const oneTimeCard = ref(null);
+const retrievedUrl = ref('');
+const retrievedCopied = ref(false);
+const selectedCard = ref(null);
+const editingCard = ref(null);
+const editingSaving = ref(false);
+const editForm = reactive({ label: '', type: 'table' });
+const form = reactive({ store_id: '', card_uid: '', label: '', type: 'table' });
+
+async function loadStores() {
+    try {
+        const result = await listStores({ per_page: 100 });
+        stores.value = result.data ?? [];
+    } catch (failure) { error.value = errorMessage(failure); }
+}
+
+async function loadCards() {
+    loading.value = true;
+    error.value = '';
+    try {
+        const result = await listNfcCards({ store_id: storeFilter.value || undefined, per_page: 100 });
+        cards.value = result.data ?? [];
+    } catch (failure) { error.value = errorMessage(failure); }
+    finally { loading.value = false; }
+}
+
+async function submit() {
+    saving.value = true;
+    formError.value = '';
+    oneTimeUrl.value = '';
+    oneTimeCard.value = null;
+    copied.value = false;
+    try {
+        const created = await createNfcCard(form.store_id, { card_uid: form.card_uid, label: form.label, type: form.type });
+        if (!/^[A-Za-z0-9]{40}$/.test(created?.public_token ?? '')) throw new Error('Token kartu tidak diterima. Hubungi administrator sebelum meninggalkan halaman.');
+        oneTimeUrl.value = new URL(`/t/${created.public_token}`, window.location.origin).toString();
+        oneTimeCard.value = created;
+        form.card_uid = '';
+        form.label = '';
+        showForm.value = false;
+        await loadCards();
+    } catch (failure) { formError.value = errorMessage(failure); }
+    finally { saving.value = false; }
+}
+
+async function activateIssuedCard() {
+    if (!oneTimeCard.value || !window.confirm(`Aktifkan kartu ${oneTimeCard.value.label}?`)) return;
+    activating.value = true;
+    formError.value = '';
+    try {
+        const updated = await updateNfcCardStatus(oneTimeCard.value.id, true);
+        oneTimeCard.value = updated;
+        cards.value = cards.value.map((card) => card.id === updated.id ? updated : card);
+    } catch (failure) { formError.value = errorMessage(failure); }
+    finally { activating.value = false; }
+}
+
+async function copyUrl() {
+    try {
+        await navigator.clipboard.writeText(oneTimeUrl.value);
+        copied.value = true;
+        window.setTimeout(() => { copied.value = false; }, 2500);
+    } catch { error.value = 'Clipboard tidak tersedia. Salin URL dari kotak secara manual.'; }
+}
+
+async function showDetails(card) {
+    try { selectedCard.value = await getNfcCard(card.id); }
+    catch (failure) { error.value = errorMessage(failure); }
+}
+
+async function retrieveUrl(card) {
+    busyId.value = card.id;
+    error.value = '';
+    try { selectedCard.value = card; retrievedUrl.value = await getNfcCardUrl(card.id); retrievedCopied.value = false; }
+    catch (failure) { error.value = errorMessage(failure); retrievedUrl.value = ''; }
+    finally { busyId.value = null; }
+}
+
+async function copyRetrievedUrl() {
+    try { await navigator.clipboard.writeText(retrievedUrl.value); retrievedCopied.value = true; }
+    catch { error.value = 'Clipboard tidak tersedia. Salin URL dari kotak secara manual.'; }
+}
+
+function beginEdit(card) { editingCard.value = card; editForm.label = card.label; editForm.type = card.type; }
+async function saveCard() {
+    editingSaving.value = true;
+    try { const updated = await updateNfcCard(editingCard.value.id, { ...editForm }); cards.value = cards.value.map((c) => c.id === updated.id ? updated : c); selectedCard.value = updated; editingCard.value = null; }
+    catch (failure) { error.value = errorMessage(failure); }
+    finally { editingSaving.value = false; }
+}
+
+async function archive(card) {
+    if (!window.confirm(`Arsipkan kartu ${card.label}? URL publiknya tidak lagi berfungsi.`)) return;
+    busyId.value = card.id;
+    try { await archiveNfcCard(card.id); await loadCards(); if (selectedCard.value?.id === card.id) selectedCard.value = null; }
+    catch (failure) { error.value = errorMessage(failure); }
+    finally { busyId.value = null; }
+}
+
+async function forceDelete(card) {
+    if (!window.confirm(`Hapus permanen kartu ${card.label}? Histori antrean/order yang mereferensikannya akan membuat tindakan ini ditolak.`)) return;
+    busyId.value = card.id;
+    try { await permanentlyDeleteNfcCard(card.id); await loadCards(); }
+    catch (failure) { error.value = errorMessage(failure); }
+    finally { busyId.value = null; }
+}
+
+async function toggle(card) {
+    const next = !card.is_active;
+    if (!window.confirm(`${next ? 'Aktifkan' : 'Nonaktifkan'} kartu ${card.label}?${next ? '' : ' Tautan pelanggan dari kartu ini tidak akan berfungsi.'}`)) return;
+    busyId.value = card.id;
+    error.value = '';
+    try {
+        const updated = await updateNfcCardStatus(card.id, next);
+        cards.value = cards.value.map((item) => item.id === card.id ? updated : item);
+    } catch (failure) { error.value = errorMessage(failure); }
+    finally { busyId.value = null; }
+}
+
+function storeName(id) { return stores.value.find((store) => store.id === id)?.name ?? `Toko #${id}`; }
+function typeName(type) { return ({ table: 'Meja', queue_kiosk: 'Kiosk antrean', counter: 'Konter' })[type] ?? type; }
+function formatDate(value) { return value ? new Date(value).toLocaleDateString('id-ID') : '—'; }
+
+watch(storeFilter, loadCards);
+onMounted(async () => { await loadStores(); await loadCards(); });
+</script>

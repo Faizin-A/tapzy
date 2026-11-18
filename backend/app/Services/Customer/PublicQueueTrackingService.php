@@ -2,9 +2,12 @@
 
 namespace App\Services\Customer;
 
+use App\Events\QueueChanged;
 use App\Models\Queue;
 use App\Models\QueueSession;
 use App\Models\Scopes\TenantScope;
+use Illuminate\Support\Facades\DB;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use App\Models\Store;
 
 /**
@@ -83,5 +86,72 @@ class PublicQueueTrackingService
             'estimated_wait_minutes' => $estimatedWaitMinutes,
             'is_session_active' => $isSessionActive,
         ];
+    }
+
+
+    /**
+     * Cancel a customer queue by access token. Returns null when the token is
+     * unknown or the owning store has been soft-deleted. Throws when the queue
+     * cannot be cancelled according to the existing status transition rules.
+     */
+    public function cancel(string $accessToken): ?array
+    {
+        if (! preg_match('/^[A-Za-z0-9]{40}$/', $accessToken)) {
+            return null;
+        }
+
+        $queue = Queue::withoutGlobalScope(TenantScope::class)
+            ->where('access_token_hash', hash('sha256', $accessToken))
+            ->first();
+
+        if ($queue === null) {
+            return null;
+        }
+
+        $store = Store::query()->whereKey($queue->store_id)->first();
+
+        if ($store === null) {
+            return null;
+        }
+
+        $session = QueueSession::withoutGlobalScope(TenantScope::class)
+            ->where('id', $queue->queue_session_id)
+            ->where('store_id', $queue->store_id)
+            ->first();
+
+        if ($session === null) {
+            return null;
+        }
+
+        DB::transaction(function () use ($queue, $session): void {
+            $lockedQueue = Queue::withoutGlobalScope(TenantScope::class)
+                ->whereKey($queue->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if (! in_array($lockedQueue->status, ['waiting', 'called'], true)) {
+                throw new ConflictHttpException('Transisi status antrean tidak diperbolehkan.');
+            }
+
+            $previousStatus = (string) $lockedQueue->status;
+            $now = now();
+
+            $lockedQueue->status = 'cancelled';
+            $lockedQueue->cancelled_at = $now;
+            $lockedQueue->save();
+
+            DB::table('queue_status_histories')->insert([
+                'queue_id' => $lockedQueue->id,
+                'previous_status' => $previousStatus,
+                'new_status' => 'cancelled',
+                'changed_by_user_id' => null,
+                'notes' => 'Customer cancelled queue',
+                'created_at' => $now,
+            ]);
+        });
+
+        QueueChanged::dispatchForStore($store, 'queue.cancelled');
+
+        return $this->track($accessToken);
     }
 }

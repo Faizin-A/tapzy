@@ -1,4 +1,4 @@
-# TAPZY — Data Dictionary (Kamus Data) — v1.7 Final
+# TAPZY — Data Dictionary (Kamus Data) — v1.8 Final
 
 Dokumen ini memuat spesifikasi teknis lengkap untuk seluruh tabel database platform SaaS **TAPZY** (NFC Smart Queue & Ordering Platform), diselaraskan secara penuh dengan **PRD v1.0**, **Keputusan Bisnis Final C1-C5**, serta hasil finalisasi audit v1.7.
 
@@ -14,11 +14,16 @@ Dokumen ini memuat spesifikasi teknis lengkap untuk seluruh tabel database platf
 | :--- | :--- | :---: | :---: | :---: | :--- |
 | `id` | `BIGINT UNSIGNED` | `NO` | *AUTO_INCREMENT* | `PK` | ID unik pengguna *(Bawaan)* |
 | `name` | `VARCHAR(150)` | `NO` | - | - | Nama lengkap pengguna *(Bawaan)* |
+| `username` | `VARCHAR(50)` | `NO` | - | `UNIQUE` | Username login unik global |
 | `email` | `VARCHAR(255)` | `NO` | - | `UNIQUE` | Email login pengguna *(Bawaan)* |
 | `email_verified_at` | `TIMESTAMP` | `YES` | `NULL` | - | Waktu verifikasi email *(Bawaan)* |
 | `password` | `VARCHAR(255)` | `NO` | - | - | Hash kata sandi Bcrypt *(Bawaan)* |
 | `role` | `ENUM('super_admin', 'merchant')` | `NO` | `'merchant'` | `INDEX(role)` | Peran otorisasi *(Migration Tambahan)* |
 | `store_id` | `BIGINT UNSIGNED` | `YES` | `NULL` | `FK`, `INDEX` | Relasi toko (`NULL` untuk super_admin) *(Migration Tambahan)* |
+| `is_primary` | `TINYINT(1)` | `NO` | `0` | - | Menandai akun merchant utama toko |
+| `primary_merchant_store_id` | `BIGINT UNSIGNED` | `YES` | *GENERATED* | `UNIQUE` | Virtual key untuk satu primary merchant aktif per toko |
+| `is_primary` | `TINYINT(1)` | `NO` | `0` | - | Menandai akun merchant utama toko |
+| `primary_merchant_store_id` | `BIGINT UNSIGNED` | `YES` | *GENERATED* | `UNIQUE` | Virtual key untuk memastikan satu primary merchant aktif per toko |
 | `remember_token` | `VARCHAR(100)` | `YES` | `NULL` | - | Token autentikasi web *(Bawaan)* |
 | `created_at` | `TIMESTAMP` | `YES` | `NULL` | - | Waktu pembuatan akun *(Bawaan)* |
 | `updated_at` | `TIMESTAMP` | `YES` | `NULL` | - | Waktu pembaruan akun *(Bawaan)* |
@@ -67,6 +72,7 @@ Dokumen ini memuat spesifikasi teknis lengkap untuk seluruh tabel database platf
 | `store_id` | `BIGINT UNSIGNED` | `NO` | - | `FK`, `INDEX` | Relasi toko pemilik kartu |
 | `card_uid` | `VARCHAR(100)` | `NO` | - | `UNIQUE` | Serial hardware chip fisik NFC; unik global termasuk kartu soft-deleted |
 | `public_token_hash`| `CHAR(64)` | `NO` | - | `UNIQUE` | Hash SHA-256 dari token URL NDEF publik (`token`) |
+| `public_token_encrypted` | `TEXT` | `YES` | `NULL` | - | Ciphertext Laravel untuk pengambilan URL berulang oleh Super Admin; kartu lama hash-only tetap NULL |
 | `label` | `VARCHAR(100)` | `NO` | - | - | Label lokasi (contoh: "Meja 01", "Kios Antrean") |
 | `type` | `ENUM('table', 'queue_kiosk', 'counter')` | `NO` | `'table'` | `INDEX(type)` | Tipe peruntukan titik akses NFC |
 | `is_active` | `TINYINT(1)` | `NO` | `1` | `INDEX` | Status aktif kartu (`status`) |
@@ -84,7 +90,7 @@ Dokumen ini memuat spesifikasi teknis lengkap untuk seluruh tabel database platf
   - `UNIQUE KEY uq_store_single_card (active_store_id)`; satu Store maksimal memiliki satu kartu non-deleted. Soft delete membebaskan slot Store.
   - Constraint lama `uq_store_card_uid (store_id, card_uid)` dihapus.
 - **Index:** `INDEX idx_store_card_status (store_id, is_active)`.
-- **Lifecycle:** Kartu baru dibuat dalam status pending (`is_active = false`, `activated_at = NULL`, `deactivated_at = NULL`). Aktivasi dilakukan eksplisit dan hanya jika Store operasional. Tidak ada reassignment, restore, force delete, atau inventory tanpa Store. Hapus kartu hanya soft delete. Merchant hanya menerima metadata kartu tanpa `card_uid`, token, hash, atau `store_id`. Plaintext token hanya dikembalikan sekali saat create dan tidak disimpan di database.
+- **Lifecycle:** Kartu baru dibuat dalam status pending (`is_active = false`, `activated_at = NULL`, `deactivated_at = NULL`). Aktivasi dilakukan eksplisit dan hanya jika Store operasional. UID tetap unik global termasuk soft-deleted. Kartu yang memiliki histori antrean/order hanya dapat diarsipkan; permanent delete ditolak agar histori tetap dapat ditelusuri. Merchant hanya menerima metadata kartu tanpa `card_uid`, token, hash, ciphertext, atau `store_id`.
 
 ---
 
@@ -284,3 +290,21 @@ Dokumen ini memuat spesifikasi teknis lengkap untuk seluruh tabel database platf
   - Nilai pada `old_values` dan `new_values` dapat tetap berisi snapshot informasi historis. Penggunaan `ON DELETE SET NULL` pada foreign key menjaga kueri log tidak rusak (*orphan-safe*), namun tidak otomatis menyamarkan data pribadi di dalam payload JSON.
   - **Audit Store:** Aksi `store.created`, `store.updated`, `store.activated`, `store.deactivated`, `store.expiry_updated`, dan `store.deleted`. Payload memakai snapshot whitelist Store; `expires_at` disimpan sebagai UTC ISO; key sensitif (`password`, `token`, `authorization`, dll.) diredaksi rekursif; tidak ada raw request body.
   - **Atomisitas:** Penulisan audit Store dilakukan dalam transaksi yang sama dengan perubahan Store. Jika audit gagal, perubahan Store dibatalkan.
+
+---
+
+## 11. Tabel tambahan: `merchant_notifications`
+
+Tabel ini menyimpan inbox persisten merchant dan riwayat peringatan expiry. Peringatan expiry hanya ditujukan ke primary merchant aktif toko dan memiliki dedupe key unik berdasarkan toko, penerima, expiry, serta ambang.
+
+| Kolom | Tipe MySQL | Constraint | Keterangan |
+| :--- | :--- | :--- | :--- |
+| `store_id` | `BIGINT UNSIGNED` | FK RESTRICT, index riwayat | Toko yang terkait |
+| `recipient_user_id` | `BIGINT UNSIGNED` | FK RESTRICT, index inbox | Akun merchant penerima |
+| `sender_user_id` | `BIGINT UNSIGNED` | FK SET NULL | Super Admin pengirim; histori tetap ada jika akun dihapus |
+| `type`, `title`, `body` | VARCHAR/TEXT | - | Jenis dan isi notifikasi tersimpan |
+| `data` | JSON | nullable | Metadata non-rahasia |
+| `expires_at_snapshot` | DATETIME | nullable | Snapshot expiry saat peringatan dibuat |
+| `warning_days` | SMALLINT UNSIGNED | nullable | Ambang peringatan, saat ini 30 hari |
+| `dedupe_key` | CHAR(64) | UNIQUE | Mencegah peringatan duplikat untuk kondisi yang sama |
+| `sent_at`, `read_at` | TIMESTAMP | index inbox | Waktu tersimpan dan waktu dibaca |
