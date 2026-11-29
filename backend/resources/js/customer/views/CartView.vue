@@ -1,157 +1,103 @@
 <template>
-    <AppShell>
-        <div class="flex items-center gap-3">
+    <AppShell :store-name="storeName">
+        <div class="bg-info-600 px-4 py-3 text-center text-white">
+            <p class="text-xs font-bold uppercase tracking-[0.15em]">NOMOR ANTRIAN KAMU</p>
+            <p class="mt-1 text-2xl font-extrabold tracking-tight">{{ queueLabel }}</p>
+        </div>
+
+        <div class="flex items-center justify-between border-b-2 border-stone-200 px-4 py-3">
+            <h2 class="text-sm font-extrabold uppercase tracking-wide text-ink">LIST PESANAN</h2>
             <RouterLink
                 :to="{ name: 'menu', params: { token: storeToken } }"
-                class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-line bg-white text-muted shadow-sm"
-                aria-label="Kembali ke menu"
-            >
-                <svg viewBox="0 0 24 24" fill="none" class="h-5 w-5" aria-hidden="true">
-                    <path
-                        d="m15 18-6-6 6-6"
-                        stroke="currentColor"
-                        stroke-width="1.8"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                    />
-                </svg>
-            </RouterLink>
-
-            <div class="min-w-0 flex-1">
-                <h1 class="text-lg font-semibold text-ink">Keranjang</h1>
-                <p class="text-xs text-muted">{{ storeName }} · Antrean {{ queueLabel }}</p>
-            </div>
+                class="text-xs font-bold text-info-600 active:text-info-800"
+            >TAMBAH MENU</RouterLink>
         </div>
 
         <section
             v-if="isEmpty"
-            class="mt-5 rounded-2xl border border-line bg-white p-6 text-center shadow-sm"
+            class="px-4 py-8 text-center"
         >
-            <h2 class="text-base font-semibold text-ink">Keranjang masih kosong</h2>
+            <p class="text-sm font-bold text-ink">Belum ada item dipilih</p>
             <p class="mt-2 text-sm leading-6 text-muted">
-                Pilih menu terlebih dahulu sebelum melanjutkan ke konfirmasi.
+                Pilih menu terlebih dahulu sebelum melanjutkan.
             </p>
             <RouterLink
                 :to="{ name: 'menu', params: { token: storeToken } }"
-                class="mt-4 inline-flex min-h-11 items-center justify-center rounded-xl bg-brand-600 px-4 text-sm font-semibold text-white"
-            >
-                Lihat menu
-            </RouterLink>
+                class="mt-4 inline-flex min-h-[44px] items-center justify-center rounded-lg bg-info-600 px-5 text-sm font-extrabold text-white"
+            >Lihat menu</RouterLink>
         </section>
 
         <template v-else>
-            <p
-                v-if="cartMessage"
-                class="mt-4 rounded-xl bg-warning-50 px-3 py-2 text-xs leading-5 text-warning-700"
-                role="status"
-            >
-                {{ cartMessage }}
-            </p>
+            <div class="flex-1 px-4 py-3">
+                <p
+                    v-if="cartMessage"
+                    class="mb-3 bg-warning-50 px-3 py-2 text-xs leading-5 text-warning-700"
+                    role="status"
+                >{{ cartMessage }}</p>
 
-            <div class="mt-4 space-y-3">
-                <article
+                <div
                     v-for="item in items"
                     :key="item.product_id"
-                    class="rounded-2xl border border-line bg-white p-4 shadow-sm"
+                    class="border-b border-stone-200 py-4"
                 >
-                    <div class="flex gap-3">
-                        <div class="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-canvas text-lg font-semibold text-muted">
-                            <img
-                                v-if="imageUrl(item.image_url)"
-                                :src="imageUrl(item.image_url)"
-                                :alt="item.name"
-                                class="h-full w-full object-cover"
-                                loading="lazy"
-                            />
-                            <span v-else>{{ initial(item.name) }}</span>
-                        </div>
-
+                    <div class="flex items-center justify-between gap-3">
                         <div class="min-w-0 flex-1">
                             <div class="flex items-start justify-between gap-2">
-                                <h2 class="min-w-0 text-sm font-semibold leading-5 text-ink">
-                                    {{ item.name }}
-                                </h2>
+                                <p class="text-sm font-bold text-ink">{{ item.name }}</p>
                                 <button
                                     type="button"
-                                    class="shrink-0 text-xs font-semibold text-rose-700 underline-offset-2 hover:underline"
+                                    class="shrink-0 text-xs font-bold text-rose-600 active:text-rose-800"
                                     @click="removeItem(item.product_id)"
-                                >
-                                    Hapus
-                                </button>
+                                >Hapus</button>
                             </div>
-
-                            <p class="mt-1 text-sm font-semibold text-brand-600">
-                                {{ formatRupiah(item.price) }}
-                            </p>
-
-                            <div class="mt-3 flex items-center justify-between gap-3">
-                                <QuantityStepper
-                                    :quantity="item.quantity"
-                                    @decrease="decrement(item.product_id)"
-                                    @increase="increment(item.product_id)"
-                                />
-                                <span class="text-sm font-semibold text-ink">
-                                    {{ formatCents(toCents(item.price) * item.quantity) }}
-                                </span>
-                            </div>
+                            <p class="mt-0.5 text-sm text-muted">{{ formatRupiah(item.price) }} x {{ item.quantity }}</p>
+                            <p class="mt-0.5 text-sm font-bold text-ink">{{ formatCents(toCents(item.price) * item.quantity) }}</p>
                         </div>
-                    </div>
-
-                    <label class="mt-3 block">
-                        <span class="text-xs font-medium text-muted">Catatan item (opsional)</span>
-                        <input
-                            :value="item.notes"
-                            type="text"
-                            maxlength="255"
-                            placeholder="Contoh: tanpa gula"
-                            class="mt-1 min-h-10 w-full rounded-xl border border-line bg-canvas px-3 text-sm text-ink outline-none placeholder:text-muted focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
-                            @input="setItemNotes(item.product_id, $event.target.value)"
+                        <QuantityStepper
+                            :quantity="item.quantity"
+                            @decrease="decrement(item.product_id)"
+                            @increase="increment(item.product_id)"
                         />
+                    </div>
+                    <input
+                        :value="item.notes"
+                        type="text"
+                        maxlength="255"
+                        placeholder="Tambahkan catatan..."
+                        class="mt-2 block min-h-[40px] w-full rounded-lg border border-stone-300 bg-white px-3 text-xs text-ink outline-none placeholder:text-stone-400 focus:border-info-600"
+                        @input="setItemNotes(item.product_id, $event.target.value)"
+                    >
+                </div>
+
+                <div class="mt-4 border-b border-stone-200 pb-4">
+                    <label class="block">
+                        <span class="text-xs font-extrabold uppercase tracking-wide text-muted">CATATAN PESANAN</span>
+                        <textarea
+                            :value="orderNotes"
+                            rows="2"
+                            maxlength="1000"
+                            placeholder="Contoh: pesanan dibungkus terpisah"
+                            class="mt-2 w-full resize-y rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs text-ink outline-none placeholder:text-stone-400 focus:border-info-600"
+                            @input="setOrderNotes($event.target.value)"
+                        ></textarea>
                     </label>
-                </article>
+                </div>
+
+                <div class="mt-4 flex items-center justify-between border-t-2 border-ink pt-3">
+                    <div>
+                        <span class="text-xs font-extrabold uppercase text-muted">TOTAL ({{ itemCount }} item)</span>
+                    </div>
+                    <span class="text-lg font-extrabold text-ink">{{ subtotalLabel }}</span>
+                </div>
+                <p class="mt-1 text-[10px] text-muted">Total akhir dihitung oleh sistem toko saat pesanan dibuat.</p>
             </div>
 
-            <section class="mt-4 rounded-2xl border border-line bg-white p-4 shadow-sm">
-                <label class="block">
-                    <span class="text-sm font-semibold text-ink">Catatan pesanan</span>
-                    <span class="mt-0.5 block text-xs text-muted">
-                        Opsional, maksimal 1000 karakter.
-                    </span>
-                    <textarea
-                        :value="orderNotes"
-                        rows="3"
-                        maxlength="1000"
-                        placeholder="Contoh: pesanan dibungkus terpisah"
-                        class="mt-2 w-full resize-y rounded-xl border border-line bg-canvas px-3 py-2 text-sm text-ink outline-none placeholder:text-muted focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
-                        @input="setOrderNotes($event.target.value)"
-                    ></textarea>
-                </label>
-            </section>
-
-            <section class="mt-4 rounded-2xl border border-line bg-white p-4 shadow-sm">
-                <div class="flex items-center justify-between gap-3 text-sm">
-                    <span class="text-muted">Jumlah item</span>
-                    <span class="font-semibold text-ink">{{ itemCount }}</span>
-                </div>
-                <div class="mt-2 flex items-center justify-between gap-3 text-sm">
-                    <span class="text-muted">Subtotal</span>
-                    <span class="font-semibold text-ink">{{ subtotalLabel }}</span>
-                </div>
-                <div class="mt-3 flex items-center justify-between gap-3 border-t border-line pt-3">
-                    <span class="text-sm font-semibold text-ink">Total perkiraan</span>
-                    <span class="text-lg font-bold text-brand-600">{{ subtotalLabel }}</span>
-                </div>
-                <p class="mt-2 text-xs leading-5 text-muted">
-                    Total akhir dihitung oleh sistem toko saat pesanan dibuat.
-                </p>
-            </section>
-
-            <RouterLink
-                :to="{ name: 'confirm', params: { token: storeToken } }"
-                class="mt-4 inline-flex min-h-12 w-full items-center justify-center rounded-xl bg-brand-600 px-4 text-sm font-semibold text-white transition hover:bg-brand-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2"
-            >
-                Lanjut ke Konfirmasi
-            </RouterLink>
+            <div class="mt-auto px-4 pb-5">
+                <RouterLink
+                    :to="{ name: 'confirm', params: { token: storeToken } }"
+                    class="flex min-h-[52px] w-full items-center justify-center rounded-lg bg-success-600 text-base font-extrabold uppercase text-white transition-colors active:bg-success-700 focus-visible:ring-2 focus-visible:ring-success-600 focus-visible:ring-offset-2"
+                >PESAN &amp; ANTRI</RouterLink>
+            </div>
         </template>
     </AppShell>
 </template>
@@ -162,7 +108,7 @@ import { RouterLink, useRoute } from 'vue-router';
 import AppShell from '../components/AppShell.vue';
 import QuantityStepper from '../components/QuantityStepper.vue';
 import { useCart } from '../composables/useCart';
-import { formatCents, formatRupiah, safeHttpUrl, toCents } from '../format';
+import { formatCents, formatRupiah, toCents } from '../format';
 import { getQueueContext } from '../storage';
 
 const route = useRoute();
@@ -186,14 +132,6 @@ const {
 
 const storeName = computed(() => queueContext?.store_name ?? 'Toko');
 const queueLabel = computed(() => queueContext?.formatted_number ?? '—');
-
-function imageUrl(value) {
-    return safeHttpUrl(value);
-}
-
-function initial(name) {
-    return String(name ?? '?').trim().charAt(0).toUpperCase() || '?';
-}
 
 onMounted(() => {
     document.title = `Keranjang ${storeName.value} - TAPZY`;
