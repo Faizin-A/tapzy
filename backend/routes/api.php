@@ -95,14 +95,12 @@ Route::prefix('v1')->group(function () {
             Route::post('/merchants/{merchant}/reset-password', [AdminMerchantAccountController::class, 'resetPassword'])->whereNumber('merchant');
             Route::delete('/merchants/{merchant}', [AdminMerchantAccountController::class, 'destroy'])->whereNumber('merchant');
             Route::get('/nfc-cards', [NfcCardController::class, 'index']);
-            Route::post('/nfc-cards', [NfcCardController::class, 'storeBlank']);
             Route::post('/stores/{store}/nfc-cards', [NfcCardController::class, 'store'])->whereNumber('store');
             Route::get('/nfc-cards/{nfcCard}', [NfcCardController::class, 'show'])->whereNumber('nfcCard');
             Route::get('/nfc-cards/{nfcCard}/url', [NfcCardController::class, 'showUrl'])->whereNumber('nfcCard');
             Route::get('/nfc-cards/{nfcCard}/qr', [NfcCardController::class, 'qr'])->whereNumber('nfcCard');
             Route::patch('/nfc-cards/{nfcCard}', [NfcCardController::class, 'update'])->whereNumber('nfcCard');
             Route::patch('/nfc-cards/{nfcCard}/status', [NfcCardController::class, 'updateStatus'])->whereNumber('nfcCard');
-            Route::patch('/nfc-cards/{nfcCard}/assign-store', [NfcCardController::class, 'assignStore'])->whereNumber('nfcCard');
             Route::delete('/nfc-cards/{nfcCard}', [NfcCardController::class, 'destroy'])->whereNumber('nfcCard');
             Route::delete('/nfc-cards/{nfcCard}/force', [NfcCardController::class, 'forceDestroy'])->whereNumber('nfcCard');
             Route::get('/stores/{store}', [StoreController::class, 'show'])->whereNumber('store');

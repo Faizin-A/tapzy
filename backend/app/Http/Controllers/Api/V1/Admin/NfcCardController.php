@@ -4,8 +4,6 @@ namespace App\Http\Controllers\Api\V1\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\NfcCard\IndexNfcCardRequest;
-use App\Http\Requests\Admin\NfcCard\AssignNfcCardStoreRequest;
-use App\Http\Requests\Admin\NfcCard\StoreNfcCardBlankRequest;
 use App\Http\Requests\Admin\NfcCard\StoreNfcCardRequest;
 use App\Http\Requests\Admin\NfcCard\UpdateNfcCardRequest;
 use App\Http\Requests\Admin\NfcCard\UpdateNfcCardStatusRequest;
@@ -79,43 +77,6 @@ class NfcCardController extends Controller
         )
             ->response()
             ->setStatusCode(201);
-    }
-
-    public function storeBlank(StoreNfcCardBlankRequest $request): JsonResponse
-    {
-        $result = $this->nfcCardManagementService->create(
-            null,
-            $request->validated(),
-            $this->actor($request),
-            $request->ip(),
-            $request->userAgent(),
-        );
-
-        return NfcCardCreatedResource::make(
-            $result['card'],
-            $result['public_token'],
-            $result['qr_code'] ?? null,
-            $result['public_url'] ?? null,
-        )
-            ->response()
-            ->setStatusCode(201);
-    }
-
-    public function assignStore(AssignNfcCardStoreRequest $request, NfcCard $nfcCard): NfcCardResource
-    {
-        Gate::forUser($this->actor($request))->authorize('update', $nfcCard);
-
-        $store = Store::findOrFail($request->validated('store_id'));
-
-        $card = $this->nfcCardManagementService->assignStore(
-            $nfcCard,
-            $store,
-            $this->actor($request),
-            $request->ip(),
-            $request->userAgent(),
-        );
-
-        return NfcCardResource::make($card);
     }
 
     public function show(Request $request, NfcCard $nfcCard): NfcCardResource

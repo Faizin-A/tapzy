@@ -69,16 +69,6 @@ export async function createNfcCard(storeId, payload) {
     return (await api.post(`/admin/stores/${storeId}/nfc-cards`, payload)).data.data;
 }
 
-export async function createBlankNfcCard(payload) {
-    await csrf();
-    return (await api.post('/admin/nfc-cards', payload)).data.data;
-}
-
-export async function assignNfcCardStore(id, storeId) {
-    await csrf();
-    return (await api.patch(`/admin/nfc-cards/${id}/assign-store`, { store_id: storeId })).data.data;
-}
-
 export async function updateNfcCardStatus(id, isActive) {
     await csrf();
     return (await api.patch(`/admin/nfc-cards/${id}/status`, { is_active: isActive })).data.data;

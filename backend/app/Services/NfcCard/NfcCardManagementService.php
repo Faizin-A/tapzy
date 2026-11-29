@@ -40,7 +40,7 @@ class NfcCardManagementService
      * @return array{card: NfcCard, public_token: string, public_url: string, qr_code: array{format: string, svg: string, data_uri: string}}
      */
     public function create(
-        ?Store $store,
+        Store $store,
         array $data,
         User $actor,
         ?string $ipAddress = null,
@@ -55,25 +55,21 @@ class NfcCardManagementService
             $ipAddress,
             $userAgent,
         ): array {
-            $lockedStore = null;
+            $lockedStore = Store::withTrashed()
+                ->whereKey($store->getKey())
+                ->lockForUpdate()
+                ->firstOrFail();
 
-            if ($store !== null) {
-                $lockedStore = Store::withTrashed()
-                    ->whereKey($store->getKey())
-                    ->lockForUpdate()
-                    ->firstOrFail();
+            if ($lockedStore->trashed()) {
+                throw ValidationException::withMessages([
+                    'store_id' => 'Store tidak tersedia.',
+                ]);
+            }
 
-                if ($lockedStore->trashed()) {
-                    throw ValidationException::withMessages([
-                        'store_id' => 'Store tidak tersedia.',
-                    ]);
-                }
-
-                if (NfcCard::query()->where('store_id', $lockedStore->getKey())->exists()) {
-                    throw ValidationException::withMessages([
-                        'store_id' => 'Store sudah memiliki kartu NFC.',
-                    ]);
-                }
+            if (NfcCard::query()->where('store_id', $lockedStore->getKey())->exists()) {
+                throw ValidationException::withMessages([
+                    'store_id' => 'Store sudah memiliki kartu NFC.',
+                ]);
             }
 
             if (NfcCard::withTrashed()->where('card_uid', $attributes['card_uid'])->exists()) {
@@ -87,7 +83,6 @@ class NfcCardManagementService
 
                 try {
                     $card = new NfcCard([
-                        'store_id' => $lockedStore?->getKey(),
                         'card_uid' => $attributes['card_uid'],
                         'public_token_hash' => $this->tokenGenerator->hash($publicToken),
                         'public_token_encrypted' => Crypt::encryptString($publicToken),
@@ -97,6 +92,7 @@ class NfcCardManagementService
                         'activated_at' => null,
                         'deactivated_at' => null,
                     ]);
+                    $card->store_id = $lockedStore->getKey();
                     $card->save();
 
                     $this->auditLogService->recordNfcCard(
@@ -128,82 +124,6 @@ class NfcCardManagementService
             }
 
             throw new RuntimeException('Unable to generate a unique NFC token.');
-        });
-    }
-
-    public function assignStore(
-        NfcCard $card,
-        Store $store,
-        User $actor,
-        ?string $ipAddress = null,
-        ?string $userAgent = null,
-    ): NfcCard {
-        return DB::transaction(function () use ($card, $store, $actor, $ipAddress, $userAgent): NfcCard {
-            $lockedCard = NfcCard::query()->whereKey($card->getKey())->lockForUpdate()->firstOrFail();
-
-            if ($lockedCard->store_id !== null) {
-                throw ValidationException::withMessages([
-                    'store_id' => 'Kartu sudah ditugaskan ke toko.',
-                ]);
-            }
-
-            $lockedStore = Store::withTrashed()
-                ->whereKey($store->getKey())
-                ->lockForUpdate()
-                ->firstOrFail();
-
-            if ($lockedStore->trashed()) {
-                throw ValidationException::withMessages([
-                    'store_id' => 'Store tidak tersedia.',
-                ]);
-            }
-
-            if (! $lockedStore->isOperational()) {
-                throw ValidationException::withMessages([
-                    'store_id' => 'Store tidak operasional.',
-                ]);
-            }
-
-            if (NfcCard::query()->where('store_id', $lockedStore->getKey())->exists()) {
-                throw ValidationException::withMessages([
-                    'store_id' => 'Store sudah memiliki kartu NFC.',
-                ]);
-            }
-
-            $oldValues = $this->auditLogService->nfcCardSnapshot($lockedCard);
-
-            $lockedCard->store_id = $lockedStore->getKey();
-            $lockedCard->save();
-
-            $this->auditLogService->recordNfcCard(
-                'nfc_card_store_assigned',
-                $lockedCard,
-                $actor,
-                $oldValues,
-                $this->auditLogService->nfcCardSnapshot($lockedCard),
-                $ipAddress,
-                $userAgent,
-            );
-
-            // Auto-activate if store is operational
-            if (! $lockedCard->is_active) {
-                $lockedCard->is_active = true;
-                $lockedCard->activated_at = now();
-                $lockedCard->deactivated_at = null;
-                $lockedCard->save();
-
-                $this->auditLogService->recordNfcCard(
-                    AuditLogService::NFC_CARD_ACTIVATED,
-                    $lockedCard,
-                    $actor,
-                    $oldValues,
-                    $this->auditLogService->nfcCardSnapshot($lockedCard),
-                    $ipAddress,
-                    $userAgent,
-                );
-            }
-
-            return $lockedCard->fresh();
         });
     }
 
