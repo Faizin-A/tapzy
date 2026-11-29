@@ -57,6 +57,15 @@ class QueueManagementService
     {
         $queue = DB::transaction(function () use ($store): Queue {
             $session = $this->lockActiveSession($store);
+
+            if (Queue::query()
+                ->where('store_id', $store->id)
+                ->where('queue_session_id', $session->id)
+                ->where('status', 'in_service')
+                ->exists()) {
+                throw new ConflictHttpException('Masih ada antrean lain yang sedang dilayani.');
+            }
+
             $queue = Queue::query()
                 ->where('store_id', $store->id)
                 ->where('queue_session_id', $session->id)
@@ -69,17 +78,39 @@ class QueueManagementService
                 throw new ConflictHttpException('Tidak ada antrean yang menunggu.');
             }
 
-            return $this->applyTransition($queue, 'called');
+            return $this->applyTransition($queue, 'in_service');
         });
 
-        QueueChanged::dispatchForStore($store, 'queue.called');
+        QueueChanged::dispatchForStore($store, 'queue.started');
 
         return $queue;
     }
 
     public function call(Store $store, Queue $queue): Queue
     {
-        return $this->transition($store, $queue, ['waiting', 'skipped'], 'called', 'queue.called');
+        $result = DB::transaction(function () use ($store, $queue): Queue {
+            $session = $this->lockActiveSession($store);
+            $lockedQueue = $this->lockQueue($store, $session, $queue);
+
+            if (! in_array($lockedQueue->status, ['waiting', 'skipped'], true)) {
+                throw new ConflictHttpException('Transisi status antrean tidak diperbolehkan.');
+            }
+
+            if (Queue::query()
+                ->where('store_id', $store->id)
+                ->where('queue_session_id', $session->id)
+                ->where('status', 'in_service')
+                ->where('id', '!=', $lockedQueue->id)
+                ->exists()) {
+                throw new ConflictHttpException('Masih ada antrean lain yang sedang dilayani.');
+            }
+
+            return $this->applyTransition($lockedQueue, 'in_service');
+        });
+
+        QueueChanged::dispatchForStore($store, 'queue.started');
+
+        return $result;
     }
 
     public function start(Store $store, Queue $queue): Queue
@@ -88,8 +119,12 @@ class QueueManagementService
             $session = $this->lockActiveSession($store);
             $lockedQueue = $this->lockQueue($store, $session, $queue);
 
-            if ($lockedQueue->status !== 'called') {
-                throw new ConflictHttpException('Hanya antrean yang dipanggil yang dapat mulai dilayani.');
+            if ($lockedQueue->status === 'in_service') {
+                return $lockedQueue;
+            }
+
+            if (! in_array($lockedQueue->status, ['called', 'waiting', 'skipped'], true)) {
+                throw new ConflictHttpException('Hanya antrean yang dipanggil atau menunggu yang dapat mulai dilayani.');
             }
 
             if (Queue::query()
@@ -111,12 +146,12 @@ class QueueManagementService
 
     public function skip(Store $store, Queue $queue): Queue
     {
-        return $this->transition($store, $queue, ['called'], 'skipped', 'queue.skipped');
+        return $this->transition($store, $queue, ['called', 'in_service'], 'skipped', 'queue.skipped');
     }
 
     public function cancel(Store $store, Queue $queue): Queue
     {
-        return $this->transition($store, $queue, ['waiting', 'called'], 'cancelled', 'queue.cancelled');
+        return $this->transition($store, $queue, ['waiting', 'called', 'in_service'], 'cancelled', 'queue.cancelled');
     }
 
     public function complete(Store $store, Queue $queue): Queue

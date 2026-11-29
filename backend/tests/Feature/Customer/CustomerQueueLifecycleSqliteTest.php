@@ -214,7 +214,7 @@ class CustomerQueueLifecycleSqliteTest extends TestCase
         $this->assertSame('waiting', $second['queue']->status);
         $this->assertSame('completed', Queue::withoutGlobalScopes()->findOrFail($firstId)->status);
         $this->assertSame(2, Queue::withoutGlobalScopes()->count());
-        $this->assertSame(4, DB::table('queue_status_histories')->where('queue_id', $firstId)->count());
+        $this->assertSame(3, DB::table('queue_status_histories')->where('queue_id', $firstId)->count());
         $this->assertTrue(DB::table('orders')->where('id', $orderId)->exists());
 
         $replay = $creation->create($store, $card, ['customer_name' => 'Customer'], $secondKey);
