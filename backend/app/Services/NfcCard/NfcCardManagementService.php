@@ -271,6 +271,13 @@ class NfcCardManagementService
 
         return $this->qrCodeService->generate($publicUrl);
     }
+
+    public function forceDeleteIfUnreferenced(
+        NfcCard $card,
+        User $actor,
+        ?string $ipAddress = null,
+        ?string $userAgent = null,
+    ): void {
         DB::transaction(function () use ($card, $actor, $ipAddress, $userAgent): void {
             $locked = NfcCard::withTrashed()->whereKey($card->getKey())->lockForUpdate()->firstOrFail();
             $referenced = DB::table('queues')->where('nfc_card_id', $locked->getKey())->exists()
