@@ -11,15 +11,36 @@
             <code class="mt-3 block overflow-x-auto rounded-lg border border-warning-200 bg-white p-3 text-xs">{{ oneTimeUrl }}</code>
             <div class="mt-3 flex flex-wrap items-center gap-3">
                 <button class="rounded-lg bg-warning-700 px-3 py-2 text-sm font-semibold text-white" @click="copyUrl">{{ copied ? 'Tersalin' : 'Salin URL' }}</button>
+                <button
+                    v-if="isNfcSupported"
+                    class="rounded-lg bg-brand-600 px-3 py-2 text-sm font-semibold text-white"
+                    :disabled="isWritingToChip"
+                    @click="writeUrlToChip(oneTimeUrl)"
+                >
+                    {{ isWritingToChip ? 'Menulis ke chip…' : 'Tulis ulang ke Chip NFC' }}
+                </button>
                 <span v-if="oneTimeCard" class="text-xs">{{ oneTimeCard.is_active ? 'Kartu aktif.' : 'Aktifkan kartu setelah URL disimpan.' }}</span>
                 <button v-if="oneTimeCard && !oneTimeCard.is_active" class="rounded-lg border border-warning-800 px-3 py-2 text-sm font-semibold" :disabled="activating" @click="activateIssuedCard">{{ activating ? 'Mengaktifkan…' : 'Aktifkan kartu' }}</button>
             </div>
+            <p v-if="nfcWriteStatus" class="mt-2 text-xs font-bold text-brand-700">{{ nfcWriteStatus }}</p>
         </aside>
 
         <aside v-if="retrievedUrl" class="mt-5 rounded-xl border border-info-300 bg-info-50 p-4 text-info-900">
             <h2 class="font-semibold">URL kartu {{ selectedCard?.label }}</h2>
             <code class="mt-3 block overflow-x-auto rounded-lg border border-info-200 bg-white p-3 text-xs">{{ retrievedUrl }}</code>
-            <div class="mt-3 flex gap-2"><button class="rounded-lg bg-info-700 px-3 py-2 text-sm font-semibold text-white" @click="copyRetrievedUrl">{{ retrievedCopied ? 'Tersalin' : 'Salin URL' }}</button><button class="rounded-lg border border-info-800 px-3 py-2 text-sm" @click="retrievedUrl = ''">Tutup</button></div>
+            <div class="mt-3 flex flex-wrap gap-2">
+                <button class="rounded-lg bg-info-700 px-3 py-2 text-sm font-semibold text-white" @click="copyRetrievedUrl">{{ retrievedCopied ? 'Tersalin' : 'Salin URL' }}</button>
+                <button
+                    v-if="isNfcSupported"
+                    class="rounded-lg bg-brand-600 px-3 py-2 text-sm font-semibold text-white"
+                    :disabled="isWritingToChip"
+                    @click="writeUrlToChip(retrievedUrl)"
+                >
+                    {{ isWritingToChip ? 'Menulis ke chip…' : 'Tulis ke Chip NFC' }}
+                </button>
+                <button class="rounded-lg border border-info-800 px-3 py-2 text-sm" @click="retrievedUrl = ''">Tutup</button>
+            </div>
+            <p v-if="nfcWriteStatus" class="mt-2 text-xs font-bold text-info-800">{{ nfcWriteStatus }}</p>
         </aside>
 
         <form v-if="editingCard" class="mt-5 grid gap-4 rounded-xl border border-line bg-white p-5 sm:grid-cols-2" @submit.prevent="saveCard">
@@ -41,17 +62,23 @@
             <div class="sm:col-span-2">
                 <div class="flex items-center justify-between gap-2">
                     <label class="text-sm font-medium">UID chip</label>
-                    <button
-                        v-if="isNfcSupported"
-                        type="button"
-                        class="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition"
-                        :class="isScanningNfc ? 'border-rose-300 bg-rose-50 text-rose-700' : 'border-brand-300 bg-brand-50 text-brand-700 hover:bg-brand-100'"
-                        @click="toggleNfcScan"
-                    >
-                        <span v-if="isScanningNfc" class="h-2 w-2 animate-ping rounded-full bg-rose-500" />
-                        <span v-else class="h-2 w-2 rounded-full bg-brand-500" />
-                        {{ isScanningNfc ? 'Batal scan' : 'Scan NFC HP' }}
-                    </button>
+                    <div class="flex items-center gap-1.5">
+                        <label v-if="isNfcSupported" class="flex items-center gap-1 text-xs text-muted cursor-pointer select-none">
+                            <input v-model="autoWriteNfc" type="checkbox" class="rounded border-line text-brand-600 focus:ring-brand-500">
+                            Auto-tulis URL
+                        </label>
+                        <button
+                            v-if="isNfcSupported"
+                            type="button"
+                            class="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition"
+                            :class="isScanningNfc ? 'border-rose-300 bg-rose-50 text-rose-700' : 'border-brand-300 bg-brand-50 text-brand-700 hover:bg-brand-100'"
+                            @click="toggleNfcScan"
+                        >
+                            <span v-if="isScanningNfc" class="h-2 w-2 animate-ping rounded-full bg-rose-500" />
+                            <span v-else class="h-2 w-2 rounded-full bg-brand-500" />
+                            {{ isScanningNfc ? 'Batal' : (autoWriteNfc ? '1-Tap Terbitkan & Tulis' : 'Scan UID saja') }}
+                        </button>
+                    </div>
                 </div>
                 <div class="mt-1 flex gap-2">
                     <input
@@ -60,10 +87,10 @@
                         autocomplete="off"
                         required
                         maxlength="100"
-                        placeholder="Contoh: 04:5A:82:1A atau ketik / tap kartu"
+                        placeholder="Contoh: 04:5A:82:1A atau tempel chip NFC"
                     >
                 </div>
-                <p v-if="nfcScanStatus" class="mt-1.5 text-xs font-medium" :class="isScanningNfc ? 'text-brand-600' : 'text-muted'">
+                <p v-if="nfcScanStatus" class="mt-1.5 text-xs font-medium" :class="isScanningNfc ? 'text-brand-600 font-semibold' : 'text-muted'">
                     {{ nfcScanStatus }}
                 </p>
             </div>
@@ -120,8 +147,44 @@ const form = reactive({ store_id: '', card_uid: '', label: '', type: 'table' });
 // Web NFC scanning state
 const isNfcSupported = ref(typeof window !== 'undefined' && 'NDEFReader' in window);
 const isScanningNfc = ref(false);
+const autoWriteNfc = ref(true);
+const isWritingToChip = ref(false);
 const nfcScanStatus = ref('');
+const nfcWriteStatus = ref('');
 let nfcAbortController = null;
+
+async function writeUrlToChip(targetUrl) {
+    if (!isNfcSupported.value || !targetUrl) return false;
+    isWritingToChip.value = true;
+    nfcWriteStatus.value = 'Mempersiapkan penulisan... Tempelkan chip NFC ke HP.';
+
+    try {
+        const ndef = new window.NDEFReader();
+        await ndef.write({
+            records: [
+                {
+                    recordType: 'url',
+                    data: targetUrl,
+                },
+            ],
+        });
+
+        nfcWriteStatus.value = 'Berhasil menulis URL toko ke chip NFC!';
+        if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+            navigator.vibrate([100, 50, 100]);
+        }
+        return true;
+    } catch (err) {
+        if (err.name === 'NotAllowedError') {
+            nfcWriteStatus.value = 'Izin NFC ditolak untuk menulis chip.';
+        } else {
+            nfcWriteStatus.value = `Gagal menulis ke chip: ${err.message || 'Pastikan chip ditempel dengan stabil.'}`;
+        }
+        return false;
+    } finally {
+        isWritingToChip.value = false;
+    }
+}
 
 async function startNfcScan() {
     if (!isNfcSupported.value) {
@@ -129,25 +192,48 @@ async function startNfcScan() {
         return;
     }
 
+    if (autoWriteNfc.value) {
+        if (!form.store_id) {
+            formError.value = 'Pilih toko terlebih dahulu sebelum memulai 1-Tap Terbitkan & Tulis.';
+            return;
+        }
+        if (!form.label) {
+            formError.value = 'Isi label terlebih dahulu sebelum memulai 1-Tap Terbitkan & Tulis.';
+            return;
+        }
+    }
+
+    formError.value = '';
+
     try {
         nfcAbortController = new AbortController();
         const ndef = new window.NDEFReader();
         await ndef.scan({ signal: nfcAbortController.signal });
 
         isScanningNfc.value = true;
-        nfcScanStatus.value = 'Sensor NFC aktif. Silakan tempelkan chip/kartu ke belakang HP...';
+        nfcScanStatus.value = autoWriteNfc.value
+            ? '1-Tap Aktif: Tempelkan chip NFC ke HP dan tahan sebentar...'
+            : 'Sensor NFC aktif. Silakan tempelkan chip/kartu ke belakang HP...';
 
-        ndef.addEventListener('reading', (event) => {
+        ndef.addEventListener('reading', async (event) => {
             const rawSerial = event.serialNumber;
-            if (rawSerial) {
-                form.card_uid = rawSerial.toUpperCase();
-                nfcScanStatus.value = `Kartu terdeteksi: ${form.card_uid}`;
-                if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-                    navigator.vibrate(100);
-                }
-                stopNfcScan();
-            } else {
+            if (!rawSerial) {
                 nfcScanStatus.value = 'Kartu terbaca tetapi nomor serial (UID) tidak ditemukan.';
+                return;
+            }
+
+            const scannedUid = rawSerial.toUpperCase();
+            form.card_uid = scannedUid;
+            nfcScanStatus.value = `Kartu terdeteksi: ${scannedUid}`;
+
+            if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+                navigator.vibrate(80);
+            }
+
+            stopNfcScan();
+
+            if (autoWriteNfc.value && form.store_id && form.label) {
+                await executeOneTapIssueAndWrite(scannedUid);
             }
         });
 
@@ -163,6 +249,56 @@ async function startNfcScan() {
         } else if (err.name !== 'AbortError') {
             nfcScanStatus.value = `Gagal mengaktifkan NFC: ${err.message || 'Kesalahan sensor'}`;
         }
+    }
+}
+
+async function executeOneTapIssueAndWrite(cardUid) {
+    saving.value = true;
+    formError.value = '';
+    nfcScanStatus.value = `Mendaftarkan kartu ${cardUid} ke server...`;
+
+    try {
+        const created = await createNfcCard(form.store_id, {
+            card_uid: cardUid,
+            label: form.label,
+            type: form.type,
+        });
+
+        if (!/^[A-Za-z0-9]{40}$/.test(created?.public_token ?? '')) {
+            throw new Error('Token kartu tidak diterima dari server.');
+        }
+
+        // Always construct clean public store URL: https://[domain]/t/[public_token]
+        const storePublicUrl = new URL(`/t/${created.public_token}`, window.location.origin).toString();
+        oneTimeUrl.value = storePublicUrl;
+        oneTimeCard.value = created;
+
+        nfcScanStatus.value = `Menulis URL toko (${storePublicUrl}) ke chip NFC... Tetap tempelkan chip!`;
+
+        const writeSuccess = await writeUrlToChip(storePublicUrl);
+
+        try {
+            const updated = await updateNfcCardStatus(created.id, true);
+            oneTimeCard.value = updated;
+        } catch {
+            // Keep going even if status update fails; card is still created
+        }
+
+        await loadCards();
+
+        if (writeSuccess) {
+            nfcScanStatus.value = `Selesai! Kartu ${form.label} aktif & URL toko berhasil ditulis ke chip.`;
+            form.card_uid = '';
+            form.label = '';
+            showForm.value = false;
+        } else {
+            nfcScanStatus.value = `Kartu terdaftar di server, tetapi penulisan URL ke chip gagal. Gunakan tombol 'Tulis ulang' di atas.`;
+        }
+    } catch (err) {
+        formError.value = errorMessage(err);
+        nfcScanStatus.value = `Gagal: ${formError.value}`;
+    } finally {
+        saving.value = false;
     }
 }
 

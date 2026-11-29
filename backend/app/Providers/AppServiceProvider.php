@@ -24,6 +24,8 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
 
+use Illuminate\Support\Facades\URL;
+
 class AppServiceProvider extends ServiceProvider
 {
     /**
@@ -39,6 +41,9 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        if (str_starts_with((string) config('app.url'), 'https://')) {
+            URL::forceScheme('https');
+        }
         RateLimiter::for('auth-login', function (Request $request): array {
             $identity = $request->input('username', $request->input('email'));
             $normalizedIdentity = is_string($identity) ? Str::lower(trim(substr($identity, 0, 255))) : '';
