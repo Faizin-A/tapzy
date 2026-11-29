@@ -105,6 +105,16 @@
                     >
                         {{ isPending(queue, action.key) ? 'Memproses...' : action.label }}
                     </button>
+                    <a
+                        v-if="queueWhatsAppUrl(queue)"
+                        :href="queueWhatsAppUrl(queue)"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="inline-flex items-center gap-1 rounded-xl border border-success-200 bg-success-50 px-3 py-2 text-[0.6875rem] font-extrabold uppercase tracking-wide text-success-700 hover:bg-success-100"
+                    >
+                        <AppIcon name="message" size="xs" />
+                        Hubungi
+                    </a>
                 </div>
             </article>
         </div>
@@ -151,6 +161,7 @@ import { useQueueRealtimeRefresh } from '../composables/useQueueRealtimeRefresh'
 import { createQueueActions } from '../queueActionFlow';
 import { queueActionClass, queueActions, queueStatusClass, queueStatusLabel } from '../queueDisplay';
 import { useToast } from '../toast';
+import { normalizeWhatsAppNumber, whatsappUrl } from '../whatsapp';
 
 const tabs = [
     { value: 'active', label: 'Antrian' },
@@ -345,6 +356,14 @@ function formatTime(value) {
 
 function shortNumber(value) {
     return String(value ?? '').split('-').pop() || '—';
+}
+
+function queueWhatsAppUrl(queue) {
+    if (!queue?.customer_phone || !normalizeWhatsAppNumber(queue.customer_phone)) {
+        return null;
+    }
+    const msg = `Halo! Kami dari ${storeName.value || 'toko'}. Nomor antrean Anda adalah ${queue.formatted_number ?? ''}. Silakan menuju konter sekarang. Terima kasih.`;
+    return whatsappUrl(queue.customer_phone, msg);
 }
 
 function numberClass(status) {

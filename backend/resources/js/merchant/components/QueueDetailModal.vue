@@ -54,6 +54,16 @@
                                 >
                                     {{ isPending(action.key) ? 'Memproses...' : action.label }}
                                 </button>
+                                <a
+                                    v-if="whatsAppLink"
+                                    :href="whatsAppLink"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    class="inline-flex items-center gap-1.5 rounded-xl border border-success-400 bg-success-600 px-4 py-3 text-xs font-extrabold uppercase tracking-wide text-white transition-colors hover:bg-success-700"
+                                >
+                                    <AppIcon name="message" size="xs" />
+                                    Hubungi
+                                </a>
                             </div>
                         </template>
                     </div>
@@ -68,6 +78,7 @@ import { computed, onUnmounted, watch } from 'vue';
 import AppIcon from './AppIcon.vue';
 import QueueDetailPanel from './QueueDetailPanel.vue';
 import { queueActionClass, queueActions } from '../queueDisplay';
+import { normalizeWhatsAppNumber, whatsappUrl } from '../whatsapp';
 
 const props = defineProps({
     open: { type: Boolean, default: false },
@@ -82,6 +93,13 @@ const props = defineProps({
 const emit = defineEmits(['close', 'retry', 'action']);
 
 const actions = computed(() => queueActions(props.queue?.status));
+const whatsAppLink = computed(() => {
+    if (!props.queue?.customer_phone || !normalizeWhatsAppNumber(props.queue.customer_phone)) {
+        return null;
+    }
+    const msg = `Halo! Kami dari ${props.storeName || 'toko'}. Nomor antrean Anda adalah ${props.queue.formatted_number ?? ''}. Silakan menuju konter sekarang. Terima kasih.`;
+    return whatsappUrl(props.queue.customer_phone, msg);
+});
 
 function isPending(key) {
     return props.pendingAction?.key === key && props.pendingAction?.queueId === props.queue?.id;

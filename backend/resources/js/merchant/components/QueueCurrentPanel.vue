@@ -56,6 +56,16 @@
                 >
                     {{ isPending(action.key) ? 'Memproses...' : action.label }}
                 </button>
+                <a
+                    v-if="whatsAppLink"
+                    :href="whatsAppLink"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="flex items-center justify-center gap-1.5 rounded-xl border border-success-400 bg-success-600 px-3 py-3 text-xs font-extrabold uppercase tracking-wide text-white transition-colors hover:bg-success-700"
+                >
+                    <AppIcon name="message" size="xs" />
+                    Hubungi
+                </a>
             </div>
 
             <button
@@ -77,6 +87,7 @@
 import { computed } from 'vue';
 import AppIcon from './AppIcon.vue';
 import { queueActionClass, queueActions, queueStatusClass, queueStatusLabel } from '../queueDisplay';
+import { normalizeWhatsAppNumber, whatsappUrl } from '../whatsapp';
 
 const props = defineProps({
     queue: { type: Object, default: null },
@@ -89,6 +100,13 @@ const props = defineProps({
 defineEmits(['action', 'call-next', 'open-detail']);
 
 const actions = computed(() => queueActions(props.queue?.status));
+const whatsAppLink = computed(() => {
+    if (!props.queue?.customer_phone || !normalizeWhatsAppNumber(props.queue.customer_phone)) {
+        return null;
+    }
+    const msg = `Halo! Kami dari ${props.storeName || 'toko'}. Nomor antrean Anda adalah ${props.queue.formatted_number ?? ''}. Silakan menuju konter sekarang. Terima kasih.`;
+    return whatsappUrl(props.queue.customer_phone, msg);
+});
 const nextPending = computed(() => props.pendingAction?.key === 'next');
 const currentLabel = computed(() => {
     if (!props.queue) return 'Siap memanggil';
