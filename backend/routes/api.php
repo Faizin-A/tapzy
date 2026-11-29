@@ -98,6 +98,7 @@ Route::prefix('v1')->group(function () {
             Route::post('/stores/{store}/nfc-cards', [NfcCardController::class, 'store'])->whereNumber('store');
             Route::get('/nfc-cards/{nfcCard}', [NfcCardController::class, 'show'])->whereNumber('nfcCard');
             Route::get('/nfc-cards/{nfcCard}/url', [NfcCardController::class, 'showUrl'])->whereNumber('nfcCard');
+            Route::get('/nfc-cards/{nfcCard}/qr', [NfcCardController::class, 'qr'])->whereNumber('nfcCard');
             Route::patch('/nfc-cards/{nfcCard}', [NfcCardController::class, 'update'])->whereNumber('nfcCard');
             Route::patch('/nfc-cards/{nfcCard}/status', [NfcCardController::class, 'updateStatus'])->whereNumber('nfcCard');
             Route::delete('/nfc-cards/{nfcCard}', [NfcCardController::class, 'destroy'])->whereNumber('nfcCard');
@@ -170,6 +171,7 @@ Route::prefix('v1')->group(function () {
             Route::patch('/products/{product}/status', [MerchantProductController::class, 'status'])->whereNumber('product');
             Route::get('/nfc-cards', [MerchantNfcCardController::class, 'index']);
             Route::get('/nfc-cards/{nfcCard}', [MerchantNfcCardController::class, 'show'])->whereNumber('nfcCard');
+            Route::get('/nfc-cards/{nfcCard}/qr', [MerchantNfcCardController::class, 'qr'])->whereNumber('nfcCard');
         });
 });
 

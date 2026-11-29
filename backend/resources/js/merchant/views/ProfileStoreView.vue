@@ -95,6 +95,29 @@
 
             <p v-if="error" role="alert" class="rounded-2xl border border-brand-200 bg-brand-50 p-3 text-sm text-brand-700">{{ error }}</p>
 
+            <section class="merchant-card p-4 sm:p-5">
+                <div class="flex items-center gap-2">
+                    <span class="flex h-8 w-8 items-center justify-center rounded-xl bg-success-50 text-success-700"><AppIcon name="qr" size="sm" /></span>
+                    <div>
+                        <h2 class="text-sm font-bold text-ink">QR Code Toko</h2>
+                        <p class="text-xs text-muted">QR code untuk akses toko oleh pelanggan.</p>
+                    </div>
+                </div>
+
+                <div v-if="qrLoading" class="mt-4 text-center text-sm text-muted">Memuat QR code…</div>
+
+                <div v-else-if="qrCode" class="mt-4 flex flex-col items-center gap-3">
+                    <img :src="qrCode" alt="QR Code Toko" class="h-48 w-48 rounded-lg border border-line bg-white p-2" />
+                    <p class="text-xs text-muted text-center">Cetak QR code ini dan tempel di meja atau konter. Pelanggan dapat memindai untuk mengakses toko Anda.</p>
+                    <button class="merchant-btn-primary" @click="downloadQr(qrCode, 'qr-toko')">Download QR (PNG)</button>
+                </div>
+
+                <div v-else class="mt-4 rounded-2xl border border-dashed border-line bg-canvas p-5 text-center">
+                    <p class="text-sm font-bold text-ink">Belum ada QR code</p>
+                    <p class="mt-1 text-xs text-muted">Hubungi admin untuk menerbitkan kartu NFC/QR untuk toko Anda.</p>
+                </div>
+            </section>
+
             <button type="submit" class="merchant-btn-primary w-full" :disabled="saving" :aria-busy="saving">
                 <span v-if="saving" class="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
                 <AppIcon v-else name="check" size="sm" :stroke-width="2.2" />
@@ -107,7 +130,7 @@
 <script setup>
 import { onMounted, reactive, ref } from 'vue';
 import { RouterLink } from 'vue-router';
-import { errorMessage, loadProfile, updateProfile } from '../api';
+import { errorMessage, getNfcCard, getNfcCardQr, listNfcCards, loadProfile, updateProfile } from '../api';
 import AppIcon from '../components/AppIcon.vue';
 import FieldError from '../components/FieldError.vue';
 import { useMerchantContext } from '../composables/useMerchantContext';
@@ -123,6 +146,9 @@ const error = ref('');
 const loadError = ref('');
 const fieldErrors = ref({});
 const form = reactive({ name: '', description: '', phone: '', address: '', google_maps_url: '', avg_service_time: 10, queue_prefix: '', ordering_mode: 'queue_and_order' });
+
+const qrCode = ref('');
+const qrLoading = ref(true);
 
 function setForm(value) {
     profile.value = value;
@@ -140,9 +166,25 @@ async function load() {
     }
 }
 
+async function loadQrCode() {
+    qrLoading.value = true;
+    qrCode.value = '';
+    try {
+        const result = await listNfcCards({ per_page: 1 });
+        const cards = result?.data ?? [];
+        if (cards.length > 0 && cards[0]?.id) {
+            const qrResult = await getNfcCardQr(cards[0].id);
+            qrCode.value = qrResult?.data_uri ?? '';
+        }
+    } catch {
+        qrCode.value = '';
+    } finally {
+        qrLoading.value = false;
+    }
+}
+
 async function save() {
     if (saving.value) return;
-
     saving.value = true;
     error.value = '';
     fieldErrors.value = {};
@@ -160,5 +202,43 @@ async function save() {
     }
 }
 
-onMounted(load);
+async function downloadQr(dataUri, filename) {
+    if (!dataUri) return;
+    try {
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        await new Promise((resolve, reject) => {
+            img.onload = resolve;
+            img.onerror = reject;
+            img.src = dataUri;
+        });
+
+        const canvas = document.createElement('canvas');
+        canvas.width = 300;
+        canvas.height = 300;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, 300, 300);
+        ctx.drawImage(img, 0, 0, 300, 300);
+
+        canvas.toBlob((blob) => {
+            if (!blob) return;
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `${filename || 'qr-code'}.png`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        }, 'image/png');
+    } catch {
+        error.value = 'Gagal mengunduh QR code.';
+    }
+}
+
+onMounted(() => {
+    load();
+    loadQrCode();
+});
 </script>

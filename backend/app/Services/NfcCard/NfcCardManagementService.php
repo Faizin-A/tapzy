@@ -265,12 +265,12 @@ class NfcCardManagementService
         return url('/t/'.$token);
     }
 
-    public function forceDeleteIfUnreferenced(
-        NfcCard $card,
-        User $actor,
-        ?string $ipAddress = null,
-        ?string $userAgent = null,
-    ): void {
+    public function getQrCode(NfcCard $card): array
+    {
+        $publicUrl = $this->publicUrl($card);
+
+        return $this->qrCodeService->generate($publicUrl);
+    }
         DB::transaction(function () use ($card, $actor, $ipAddress, $userAgent): void {
             $locked = NfcCard::withTrashed()->whereKey($card->getKey())->lockForUpdate()->firstOrFail();
             $referenced = DB::table('queues')->where('nfc_card_id', $locked->getKey())->exists()

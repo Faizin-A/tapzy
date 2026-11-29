@@ -76,6 +76,7 @@ export async function updateNfcCardStatus(id, isActive) {
 export async function updateNfcCard(id, payload) { await csrf(); return (await api.patch(`/admin/nfc-cards/${id}`, payload)).data.data; }
 export async function getNfcCard(id) { return (await api.get(`/admin/nfc-cards/${id}`)).data.data; }
 export async function getNfcCardUrl(id) { return (await api.get(`/admin/nfc-cards/${id}/url`)).data.data.public_url; }
+export async function getNfcCardQr(id) { return (await api.get(`/admin/nfc-cards/${id}/qr`)).data.data; }
 export async function archiveNfcCard(id) { await csrf(); return api.delete(`/admin/nfc-cards/${id}`); }
 export async function permanentlyDeleteNfcCard(id) { await csrf(); return api.delete(`/admin/nfc-cards/${id}/force`); }
 export async function listMerchants(params = {}) { return (await api.get('/admin/merchants', { params })).data; }

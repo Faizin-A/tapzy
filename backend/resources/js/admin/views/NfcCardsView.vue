@@ -19,10 +19,52 @@
                 >
                     {{ isWritingToChip ? 'Menulis ke chip…' : 'Tulis ulang ke Chip NFC' }}
                 </button>
+                <button
+                    class="rounded-lg border border-warning-800 px-3 py-2 text-sm font-semibold"
+                    :disabled="generatingQr"
+                    @click="generateQr(oneTimeCard.id)"
+                >
+                    {{ generatingQr ? 'Membuat QR…' : (oneTimeQrCode ? 'Regenerate QR' : 'Generate QR') }}
+                </button>
                 <span v-if="oneTimeCard" class="text-xs">{{ oneTimeCard.is_active ? 'Kartu aktif.' : 'Aktifkan kartu setelah URL disimpan.' }}</span>
                 <button v-if="oneTimeCard && !oneTimeCard.is_active" class="rounded-lg border border-warning-800 px-3 py-2 text-sm font-semibold" :disabled="activating" @click="activateIssuedCard">{{ activating ? 'Mengaktifkan…' : 'Aktifkan kartu' }}</button>
             </div>
+            <div v-if="oneTimeQrCode" class="mt-4 flex flex-col items-center gap-2 rounded-lg border border-warning-200 bg-white p-4">
+                <img :src="oneTimeQrCode" alt="QR Code" class="h-48 w-48" />
+                <button class="rounded-lg bg-brand-600 px-3 py-2 text-sm font-semibold text-white" @click="downloadQr(oneTimeQrCode, oneTimeCard?.label ?? 'kartu')">Download QR (PNG)</button>
+            </div>
             <p v-if="nfcWriteStatus" class="mt-2 text-xs font-bold text-brand-700">{{ nfcWriteStatus }}</p>
+            <p v-if="qrStatus" class="mt-2 text-xs font-bold text-brand-700">{{ qrStatus }}</p>
+        </aside>
+
+        <aside v-if="retrievedUrl" class="mt-5 rounded-xl border border-info-300 bg-info-50 p-4 text-info-900">
+            <h2 class="font-semibold">URL kartu {{ selectedCard?.label }}</h2>
+            <code class="mt-3 block overflow-x-auto rounded-lg border border-info-200 bg-white p-3 text-xs">{{ retrievedUrl }}</code>
+            <div class="mt-3 flex flex-wrap gap-2">
+                <button class="rounded-lg bg-info-700 px-3 py-2 text-sm font-semibold text-white" @click="copyRetrievedUrl">{{ retrievedCopied ? 'Tersalin' : 'Salin URL' }}</button>
+                <button
+                    v-if="isNfcSupported"
+                    class="rounded-lg bg-brand-600 px-3 py-2 text-sm font-semibold text-white"
+                    :disabled="isWritingToChip"
+                    @click="writeUrlToChip(retrievedUrl)"
+                >
+                    {{ isWritingToChip ? 'Menulis ke chip…' : 'Tulis ke Chip NFC' }}
+                </button>
+                <button
+                    class="rounded-lg border border-info-800 px-3 py-2 text-sm font-semibold"
+                    :disabled="generatingQr"
+                    @click="generateQr(selectedCard?.id)"
+                >
+                    {{ generatingQr ? 'Membuat QR…' : 'Generate QR' }}
+                </button>
+                <button class="rounded-lg border border-info-800 px-3 py-2 text-sm" @click="retrievedUrl = ''">Tutup</button>
+            </div>
+            <div v-if="retrievedQrCode" class="mt-4 flex flex-col items-center gap-2 rounded-lg border border-info-200 bg-white p-4">
+                <img :src="retrievedQrCode" alt="QR Code" class="h-48 w-48" />
+                <button class="rounded-lg bg-brand-600 px-3 py-2 text-sm font-semibold text-white" @click="downloadQr(retrievedQrCode, selectedCard?.label ?? 'kartu')">Download QR (PNG)</button>
+            </div>
+            <p v-if="nfcWriteStatus" class="mt-2 text-xs font-bold text-info-800">{{ nfcWriteStatus }}</p>
+            <p v-if="qrStatus" class="mt-2 text-xs font-bold text-info-800">{{ qrStatus }}</p>
         </aside>
 
         <aside v-if="retrievedUrl" class="mt-5 rounded-xl border border-info-300 bg-info-50 p-4 text-info-900">
@@ -121,7 +163,7 @@
 
 <script setup>
 import { onMounted, onUnmounted, reactive, ref, watch } from 'vue';
-import { archiveNfcCard, createNfcCard, errorMessage, getNfcCard, getNfcCardUrl, listNfcCards, listStores, permanentlyDeleteNfcCard, updateNfcCard, updateNfcCardStatus } from '../api';
+import { archiveNfcCard, createNfcCard, errorMessage, getNfcCard, getNfcCardQr, getNfcCardUrl, listNfcCards, listStores, permanentlyDeleteNfcCard, updateNfcCard, updateNfcCardStatus } from '../api';
 
 const loading = ref(true);
 const saving = ref(false);
@@ -136,11 +178,15 @@ const showForm = ref(false);
 const busyId = ref(null);
 const oneTimeUrl = ref('');
 const oneTimeCard = ref(null);
+const oneTimeQrCode = ref('');
 const retrievedUrl = ref('');
+const retrievedQrCode = ref('');
 const retrievedCopied = ref(false);
 const selectedCard = ref(null);
 const editingCard = ref(null);
 const editingSaving = ref(false);
+const generatingQr = ref(false);
+const qrStatus = ref('');
 const editForm = reactive({ label: '', type: 'table' });
 const form = reactive({ store_id: '', card_uid: '', label: '', type: 'table' });
 
@@ -355,6 +401,8 @@ async function submit() {
     formError.value = '';
     oneTimeUrl.value = '';
     oneTimeCard.value = null;
+    oneTimeQrCode.value = '';
+    qrStatus.value = '';
     copied.value = false;
     try {
         const created = await createNfcCard(form.store_id, { card_uid: form.card_uid, label: form.label, type: form.type });
@@ -367,6 +415,64 @@ async function submit() {
         await loadCards();
     } catch (failure) { formError.value = errorMessage(failure); }
     finally { saving.value = false; }
+}
+
+async function generateQr(cardId) {
+    if (!cardId) return;
+    generatingQr.value = true;
+    qrStatus.value = '';
+    try {
+        const result = await getNfcCardQr(cardId);
+        const dataUri = result?.data_uri ?? '';
+        if (!dataUri) throw new Error('QR code tidak diterima dari server.');
+
+        if (oneTimeCard.value?.id === cardId) {
+            oneTimeQrCode.value = dataUri;
+        }
+        if (selectedCard.value?.id === cardId) {
+            retrievedQrCode.value = dataUri;
+        }
+        qrStatus.value = 'QR code berhasil dibuat.';
+    } catch (failure) {
+        qrStatus.value = errorMessage(failure);
+    } finally {
+        generatingQr.value = false;
+    }
+}
+
+async function downloadQr(dataUri, filename) {
+    if (!dataUri) return;
+    try {
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        await new Promise((resolve, reject) => {
+            img.onload = resolve;
+            img.onerror = reject;
+            img.src = dataUri;
+        });
+
+        const canvas = document.createElement('canvas');
+        canvas.width = 300;
+        canvas.height = 300;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, 300, 300);
+        ctx.drawImage(img, 0, 0, 300, 300);
+
+        canvas.toBlob((blob) => {
+            if (!blob) return;
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `${filename || 'qr-code'}.png`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        }, 'image/png');
+    } catch {
+        error.value = 'Gagal mengunduh QR code.';
+    }
 }
 
 async function activateIssuedCard() {
@@ -397,6 +503,8 @@ async function showDetails(card) {
 async function retrieveUrl(card) {
     busyId.value = card.id;
     error.value = '';
+    retrievedQrCode.value = '';
+    qrStatus.value = '';
     try { selectedCard.value = card; retrievedUrl.value = await getNfcCardUrl(card.id); retrievedCopied.value = false; }
     catch (failure) { error.value = errorMessage(failure); retrievedUrl.value = ''; }
     finally { busyId.value = null; }
