@@ -90,15 +90,11 @@
 
             <div
                 v-if="isBeingServed"
-                class="flex items-center justify-between gap-3 bg-success-50 px-4 py-3"
+                class="bg-success-50 px-4 py-3 text-center"
             >
-                <p class="text-xs font-bold leading-4 text-success-800">Tolong Klik SELESAI Jika Transaksi Selesai</p>
-                <button
-                    type="button"
-                    class="min-h-[40px] shrink-0 rounded-lg bg-success-600 px-4 text-xs font-extrabold uppercase text-white transition-colors active:bg-success-700 focus-visible:ring-2 focus-visible:ring-success-600 focus-visible:ring-offset-2"
-                    @click="completeQueue"
-                    :disabled="completing"
-                >{{ completing ? 'MEMPROSES...' : 'SELESAI' }}</button>
+                <p class="text-xs font-bold leading-5 text-success-800">
+                    Nomor antrean kamu sedang dipanggil / dilayani oleh petugas.
+                </p>
             </div>
 
             <div
@@ -228,7 +224,6 @@ const realtime = inject('realtime', null);
 const realtimeStatus = ref('disconnected');
 const realtimeSubscriptionActive = ref(false);
 const canceling = ref(false);
-const completing = ref(false);
 let pollTimer = null;
 let abortController = null;
 let refreshTimer = null;
@@ -429,20 +424,6 @@ async function cancelQueue() {
         trackingError.value = getErrorMessage(requestError);
     } finally {
         canceling.value = false;
-    }
-}
-
-async function completeQueue() {
-    if (completing.value || !accessToken.value) return;
-
-    completing.value = true;
-    try {
-        await api.post(`/public/queues/${encodeURIComponent(accessToken.value)}/complete`);
-        await loadTracking(accessToken.value, generationId.value);
-    } catch (requestError) {
-        trackingError.value = getErrorMessage(requestError);
-    } finally {
-        completing.value = false;
     }
 }
 
