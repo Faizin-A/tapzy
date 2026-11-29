@@ -15,13 +15,7 @@
 
         <template v-else-if="tracking?.status === 'completed'">
             <div class="flex flex-1 flex-col items-center justify-center px-4 py-10">
-                <div class="relative w-full max-w-[320px] rounded-2xl border-2 border-stone-200 bg-white px-6 py-10 text-center">
-                    <RouterLink
-                        v-if="storeToken"
-                        :to="{ name: 'store', params: { token: storeToken } }"
-                        class="absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-full text-lg font-bold text-muted transition-colors active:bg-stone-100"
-                        aria-label="Tutup"
-                    >X</RouterLink>
+                <div class="w-full max-w-[320px] rounded-2xl border-2 border-stone-200 bg-white px-6 py-10 text-center">
                     <div class="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-success-100">
                         <svg viewBox="0 0 24 24" fill="none" class="h-8 w-8 text-success-600" aria-hidden="true"><path d="M20 6 9 17l-5-5" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
                     </div>
