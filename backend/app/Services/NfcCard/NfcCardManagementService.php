@@ -272,6 +272,54 @@ class NfcCardManagementService
         return $this->qrCodeService->generate($publicUrl);
     }
 
+    public function activateByMerchant(
+        NfcCard $card,
+        User $actor,
+        ?string $ipAddress = null,
+        ?string $userAgent = null,
+    ): NfcCard {
+        return DB::transaction(function () use ($card, $actor, $ipAddress, $userAgent): NfcCard {
+            $locked = NfcCard::query()->whereKey($card->getKey())->lockForUpdate()->firstOrFail();
+
+            if ($locked->is_active) {
+                return $locked;
+            }
+
+            if ($locked->trashed()) {
+                throw ValidationException::withMessages([
+                    'nfc_card' => 'Kartu tidak tersedia.',
+                ]);
+            }
+
+            $store = Store::query()->whereKey($locked->store_id)->first();
+
+            if ($store === null || ! $store->isOperational()) {
+                throw ValidationException::withMessages([
+                    'store_id' => 'Store tidak operasional.',
+                ]);
+            }
+
+            $oldValues = $this->auditLogService->nfcCardSnapshot($locked);
+
+            $locked->is_active = true;
+            $locked->activated_at = now();
+            $locked->deactivated_at = null;
+            $locked->save();
+
+            $this->auditLogService->recordNfcCard(
+                'nfc_card_activated_by_merchant',
+                $locked,
+                $actor,
+                $oldValues,
+                $this->auditLogService->nfcCardSnapshot($locked),
+                $ipAddress,
+                $userAgent,
+            );
+
+            return $locked->fresh();
+        });
+    }
+
     public function forceDeleteIfUnreferenced(
         NfcCard $card,
         User $actor,

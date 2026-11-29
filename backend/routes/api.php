@@ -172,6 +172,7 @@ Route::prefix('v1')->group(function () {
             Route::get('/nfc-cards', [MerchantNfcCardController::class, 'index']);
             Route::get('/nfc-cards/{nfcCard}', [MerchantNfcCardController::class, 'show'])->whereNumber('nfcCard');
             Route::get('/nfc-cards/{nfcCard}/qr', [MerchantNfcCardController::class, 'qr'])->whereNumber('nfcCard');
+            Route::patch('/nfc-cards/{nfcCard}/activate', [MerchantNfcCardController::class, 'activate'])->whereNumber('nfcCard');
         });
 });
 
