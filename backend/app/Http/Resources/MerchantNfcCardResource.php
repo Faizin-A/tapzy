@@ -22,6 +22,7 @@ class MerchantNfcCardResource extends JsonResource
             'deactivated_at' => $this->deactivated_at?->toIso8601String(),
             'created_at' => $this->created_at?->toIso8601String(),
             'updated_at' => $this->updated_at?->toIso8601String(),
+            'has_qr_code' => $this->is_active && is_string($this->public_token_encrypted) && $this->public_token_encrypted !== '',
         ];
     }
 }

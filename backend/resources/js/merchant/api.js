@@ -97,7 +97,9 @@ export function errorMessage(error) {
 }
 export default api;
 
-export async function loadSubscription() { return (await api.get('/merchant/subscription')).data.data; }
+export async function listNfcCards(params = {}) { return (await api.get('/merchant/nfc-cards', { params })).data; }
+export async function getNfcCard(id) { return (await api.get(`/merchant/nfc-cards/${id}`)).data.data; }
+export async function getNfcCardQr(id) { return (await api.get(`/merchant/nfc-cards/${id}/qr`)).data.data; }
 export async function listSubscriptionPlans() { return (await api.get('/merchant/subscription/plans')).data; }
 export async function createSubscriptionPayment(payload) { return (await api.post('/merchant/subscription/payments', payload)).data.data; }
 export async function uploadSubscriptionProof(id, formData) { return (await api.post(`/merchant/subscription/payments/${id}/proof`, formData)).data.data; }

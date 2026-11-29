@@ -96,6 +96,21 @@ class NfcCardController extends Controller
         ]);
     }
 
+    public function qr(Request $request, NfcCard $nfcCard): JsonResponse
+    {
+        Gate::forUser($this->actor($request))->authorize('view', $nfcCard);
+
+        $qrCode = $this->nfcCardManagementService->getQrCode($nfcCard);
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'format' => $qrCode['format'],
+                'data_uri' => $qrCode['data_uri'],
+            ],
+        ]);
+    }
+
     public function update(UpdateNfcCardRequest $request, NfcCard $nfcCard): NfcCardResource
     {
         $card = $this->nfcCardManagementService->update(
