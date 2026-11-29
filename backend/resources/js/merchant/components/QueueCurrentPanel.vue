@@ -17,20 +17,58 @@
                 </span>
             </div>
 
-            <div v-if="queue" class="relative mt-5 flex items-end justify-between gap-4">
-                <div class="min-w-0">
-                    <p class="text-[3.5rem] font-black leading-none tracking-[-0.05em] sm:text-6xl">{{ queue.formatted_number }}</p>
-                    <p class="mt-2 truncate text-base font-bold text-white">{{ queue.customer_name || 'Pelanggan tanpa nama' }}</p>
-                    <p class="mt-1 text-xs text-white/55">{{ queue.has_order ? 'Pesanan tersedia' : 'Tanpa pesanan' }} · {{ formatTime(queue.created_at) }}</p>
+            <div v-if="queue" class="relative mt-5">
+                <div class="flex items-end justify-between gap-4">
+                    <div class="min-w-0">
+                        <p class="text-[3.5rem] font-black leading-none tracking-[-0.05em] sm:text-6xl">{{ queue.formatted_number }}</p>
+                        <p class="mt-2 truncate text-base font-bold text-white">{{ queue.customer_name || 'Pelanggan tanpa nama' }}</p>
+                        <p class="mt-1 text-xs text-white/55">{{ queue.has_order ? 'Pesanan tersedia' : 'Tanpa pesanan' }} · {{ formatTime(queue.created_at) }}</p>
+                    </div>
+                    <button
+                        type="button"
+                        class="flex shrink-0 items-center gap-1.5 rounded-2xl bg-white/10 px-3 py-2 text-xs font-bold text-white transition-colors hover:bg-white/15"
+                        @click="$emit('open-detail', queue)"
+                    >
+                        Detail
+                        <AppIcon name="chevron-right" size="xs" />
+                    </button>
                 </div>
-                <button
-                    type="button"
-                    class="flex shrink-0 items-center gap-1.5 rounded-2xl bg-white/10 px-3 py-2 text-xs font-bold text-white transition-colors hover:bg-white/15"
-                    @click="$emit('open-detail', queue)"
-                >
-                    Detail
-                    <AppIcon name="chevron-right" size="xs" />
-                </button>
+
+                <div v-if="queue.order" class="mt-3">
+                    <button
+                        type="button"
+                        class="flex w-full items-center justify-between rounded-xl border border-white/15 bg-white/10 px-3.5 py-2.5 text-xs font-bold text-white transition-colors hover:bg-white/15"
+                        @click="showOrder = !showOrder"
+                    >
+                        <span class="flex items-center gap-2">
+                            <AppIcon name="bag" size="xs" />
+                            <span>{{ showOrder ? 'Sembunyikan Pesanan' : 'Lihat Pesanan' }}</span>
+                            <span class="rounded-full bg-white/20 px-2 py-0.5 text-[0.6875rem] font-extrabold">{{ queue.order.total_items }} item</span>
+                        </span>
+                        <span class="flex items-center gap-1.5 font-black text-brand-100">
+                            {{ formatCurrency(queue.order.total_price) }}
+                            <AppIcon :name="showOrder ? 'chevron-up' : 'chevron-down'" size="xs" />
+                        </span>
+                    </button>
+
+                    <div v-if="showOrder" class="mt-2 space-y-2 rounded-xl bg-white/10 p-3 text-xs text-white">
+                        <ul v-if="queue.order.items?.length" class="divide-y divide-white/10">
+                            <li v-for="item in queue.order.items" :key="item.id" class="flex items-start justify-between gap-3 py-2 first:pt-0 last:pb-0">
+                                <div class="min-w-0">
+                                    <p class="font-bold text-white">{{ item.product_name }}</p>
+                                    <p class="mt-0.5 text-[0.6875rem] text-white/70">{{ item.quantity }} × {{ formatCurrency(item.unit_price) }}</p>
+                                    <p v-if="item.notes" class="mt-0.5 text-[0.6875rem] italic text-warning-200">Catatan: {{ item.notes }}</p>
+                                </div>
+                                <span class="shrink-0 font-extrabold text-white">{{ formatCurrency(item.subtotal) }}</span>
+                            </li>
+                        </ul>
+                        <p v-else class="text-white/60">Rincian menu sedang dimuat...</p>
+
+                        <p v-if="queue.order.notes" class="rounded-lg bg-white/5 p-2 text-[0.6875rem] leading-4 text-white/80">
+                            <span class="font-bold text-white">Catatan:</span> {{ queue.order.notes }}
+                        </p>
+                    </div>
+                </div>
             </div>
 
             <div v-else class="relative mt-5 flex items-start gap-3">
@@ -84,9 +122,9 @@
 </template>
 
 <script setup>
-import { computed } from 'vue';
+import { computed, ref, watch } from 'vue';
 import AppIcon from './AppIcon.vue';
-import { queueActionClass, queueActions, queueStatusClass, queueStatusLabel } from '../queueDisplay';
+import { formatCurrency, queueActionClass, queueActions, queueStatusClass, queueStatusLabel } from '../queueDisplay';
 import { normalizeWhatsAppNumber, whatsappUrl } from '../whatsapp';
 
 const props = defineProps({
@@ -98,6 +136,12 @@ const props = defineProps({
 });
 
 defineEmits(['action', 'call-next', 'open-detail']);
+
+const showOrder = ref(false);
+
+watch(() => props.queue?.id, () => {
+    showOrder.value = false;
+});
 
 const actions = computed(() => queueActions(props.queue?.status));
 const whatsAppLink = computed(() => {

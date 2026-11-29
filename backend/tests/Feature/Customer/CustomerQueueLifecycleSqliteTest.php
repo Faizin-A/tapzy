@@ -129,6 +129,18 @@ class CustomerQueueLifecycleSqliteTest extends TestCase
             $table->timestamps();
             $table->softDeletes();
         });
+
+        Schema::create('order_items', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('order_id');
+            $table->unsignedBigInteger('product_id')->nullable();
+            $table->string('product_name_snapshot')->default('');
+            $table->decimal('unit_price_snapshot', 12, 2)->default(0);
+            $table->unsignedInteger('quantity')->default(1);
+            $table->decimal('subtotal', 12, 2)->default(0);
+            $table->text('notes')->nullable();
+            $table->timestamps();
+        });
     }
 
     protected function tearDown(): void

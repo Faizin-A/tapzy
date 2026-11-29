@@ -23,7 +23,7 @@ class QueueManagementService
     public function list(Store $store, array $filters): LengthAwarePaginator
     {
         $session = $this->activeSession($store);
-        $query = Queue::query()->with('order')->orderBy('queue_number');
+        $query = Queue::query()->with('order.items')->orderBy('queue_number');
 
         if ($session === null) {
             return $query->whereRaw('1 = 0')->paginate((int) ($filters['per_page'] ?? 15));
@@ -231,7 +231,7 @@ class QueueManagementService
             'created_at' => $now,
         ]);
 
-        return $queue->fresh('order');
+        return $queue->fresh('order.items');
     }
 
     private function activeSession(Store $store): ?QueueSession
