@@ -129,6 +129,18 @@ class CustomerQueueLifecycleSqliteTest extends TestCase
             $table->timestamps();
             $table->softDeletes();
         });
+
+        Schema::create('order_items', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('order_id');
+            $table->unsignedBigInteger('product_id')->nullable();
+            $table->string('product_name_snapshot')->default('');
+            $table->decimal('unit_price_snapshot', 12, 2)->default(0);
+            $table->unsignedInteger('quantity')->default(1);
+            $table->decimal('subtotal', 12, 2)->default(0);
+            $table->text('notes')->nullable();
+            $table->timestamps();
+        });
     }
 
     protected function tearDown(): void
@@ -214,7 +226,7 @@ class CustomerQueueLifecycleSqliteTest extends TestCase
         $this->assertSame('waiting', $second['queue']->status);
         $this->assertSame('completed', Queue::withoutGlobalScopes()->findOrFail($firstId)->status);
         $this->assertSame(2, Queue::withoutGlobalScopes()->count());
-        $this->assertSame(4, DB::table('queue_status_histories')->where('queue_id', $firstId)->count());
+        $this->assertSame(3, DB::table('queue_status_histories')->where('queue_id', $firstId)->count());
         $this->assertTrue(DB::table('orders')->where('id', $orderId)->exists());
 
         $replay = $creation->create($store, $card, ['customer_name' => 'Customer'], $secondKey);

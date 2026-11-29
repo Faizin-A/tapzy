@@ -1,14 +1,12 @@
 <template>
-    <section class="rounded-2xl border border-rose-200 bg-rose-50 p-5" role="alert">
-        <h2 class="text-base font-semibold text-rose-900">Tidak dapat memuat halaman</h2>
-        <p class="mt-2 text-sm leading-6 text-rose-800">{{ message }}</p>
+    <section class="border-t-2 border-rose-600 bg-rose-50 px-4 py-5" role="alert">
+        <p class="text-sm font-bold text-rose-800">Tidak dapat memuat halaman</p>
+        <p class="mt-2 text-sm leading-6 text-rose-700">{{ message }}</p>
         <button
             type="button"
-            class="mt-4 inline-flex min-h-11 items-center justify-center rounded-xl bg-rose-700 px-4 text-sm font-semibold text-white transition hover:bg-rose-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 focus-visible:ring-offset-2"
+            class="mt-4 min-h-[44px] rounded-lg bg-rose-600 px-5 text-sm font-extrabold text-white transition-colors active:bg-rose-700 focus-visible:ring-2 focus-visible:ring-rose-600 focus-visible:ring-offset-2"
             @click="$emit('retry')"
-        >
-            Coba lagi
-        </button>
+        >Coba lagi</button>
     </section>
 </template>
 

@@ -1,158 +1,127 @@
 <template>
-    <AppShell>
-        <div class="flex items-center gap-3">
-            <RouterLink
-                :to="{ name: 'store', params: { token: storeToken } }"
-                class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-line bg-white text-muted shadow-sm"
-                aria-label="Kembali ke halaman toko"
-            >
-                <svg viewBox="0 0 24 24" fill="none" class="h-5 w-5" aria-hidden="true">
-                    <path
-                        d="m15 18-6-6 6-6"
-                        stroke="currentColor"
-                        stroke-width="1.8"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                    />
-                </svg>
-            </RouterLink>
-
-            <div class="min-w-0 flex-1">
-                <h1 class="truncate text-lg font-semibold text-ink">{{ storeName }}</h1>
-                <p class="text-xs text-muted">Antrean {{ queueLabel }}</p>
-            </div>
-
-            <RouterLink
-                :to="{ name: 'cart', params: { token: storeToken } }"
-                class="relative inline-flex min-h-10 items-center justify-center rounded-xl border border-line bg-white px-3 text-xs font-semibold text-ink shadow-sm"
-            >
-                Keranjang
-                <span
-                    v-if="itemCount > 0"
-                    class="absolute -right-2 -top-2 flex h-6 min-w-6 items-center justify-center rounded-full bg-brand-600 px-1.5 text-[11px] font-bold text-white"
-                >
-                    {{ itemCount }}
-                </span>
-            </RouterLink>
+    <AppShell :store-name="storeName">
+        <div class="bg-info-600 px-4 py-3 text-center text-white">
+            <p class="text-xs font-bold uppercase tracking-[0.15em]">NOMOR ANTRIAN KAMU</p>
+            <p class="mt-1 text-2xl font-extrabold tracking-tight">{{ queueLabel }}</p>
         </div>
 
-        <LoadingState v-if="loading" class="mt-5" />
+        <LoadingState v-if="loading" />
 
         <ErrorState
             v-else-if="error"
-            class="mt-5"
             :message="error"
             @retry="load"
         />
 
         <section
             v-else-if="orderingDisabled"
-            class="mt-5 rounded-2xl border border-warning-200 bg-warning-50 p-5 text-center"
+            class="px-4 py-6 text-center"
         >
-            <h2 class="text-base font-semibold text-warning-800">Pemesanan menu tidak tersedia</h2>
+            <p class="text-sm font-bold text-warning-800">Pemesanan menu tidak tersedia</p>
             <p class="mt-2 text-sm leading-6 text-warning-700">
-                Toko ini hanya menggunakan antrean. Silakan kembali ke halaman toko.
+                Toko ini hanya menggunakan antrean.
             </p>
             <RouterLink
                 :to="{ name: 'store', params: { token: storeToken } }"
-                class="mt-4 inline-flex min-h-11 items-center justify-center rounded-xl bg-warning-700 px-4 text-sm font-semibold text-white"
-            >
-                Kembali ke toko
-            </RouterLink>
+                class="mt-4 inline-flex min-h-[44px] items-center justify-center rounded-lg bg-warning-700 px-5 text-sm font-extrabold text-white"
+            >Kembali ke toko</RouterLink>
         </section>
 
         <section
             v-else-if="notFound"
-            class="mt-5 rounded-2xl border border-line bg-white p-6 text-center shadow-sm"
+            class="px-4 py-6 text-center"
         >
-            <h2 class="text-base font-semibold text-ink">Menu tidak ditemukan</h2>
+            <p class="text-sm font-bold text-ink">Menu tidak ditemukan</p>
             <p class="mt-2 text-sm leading-6 text-muted">
                 Toko ini tidak dapat diakses atau tautan sudah tidak berlaku.
             </p>
         </section>
 
         <template v-else>
-            <div class="mt-5">
+            <div class="px-4 py-4" :class="itemCount > 0 ? 'pb-[130px]' : ''">
+                <div class="flex items-center justify-between gap-3">
+                    <h2 class="text-sm font-extrabold uppercase tracking-wide text-ink">PILIH PESANAN</h2>
+                </div>
+
                 <label class="sr-only" for="menu-search">Cari menu</label>
                 <input
                     id="menu-search"
                     v-model="search"
                     type="search"
                     inputmode="search"
-                    placeholder="Cari menu..."
-                    class="min-h-11 w-full rounded-xl border border-line bg-white px-4 text-sm text-ink shadow-sm outline-none placeholder:text-muted focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
-                />
-            </div>
-
-            <div v-if="categories.length" class="mt-3 flex gap-2 overflow-x-auto pb-1">
-                <button
-                    type="button"
-                    class="shrink-0 rounded-full px-3 py-2 text-xs font-semibold transition"
-                    :class="selectedCategory === null
-                        ? 'bg-brand-600 text-white'
-                        : 'border border-line bg-white text-muted'"
-                    @click="selectedCategory = null"
+                    placeholder="cari lebih cepat..."
+                    class="mt-3 block min-h-[44px] w-full rounded-lg border-2 border-stone-300 bg-white px-4 text-sm text-ink outline-none placeholder:text-stone-400 focus:border-info-600"
                 >
-                    Semua
-                </button>
-                <button
-                    v-for="category in categories"
-                    :key="category"
-                    type="button"
-                    class="shrink-0 rounded-full px-3 py-2 text-xs font-semibold transition"
-                    :class="selectedCategory === category
-                        ? 'bg-brand-600 text-white'
-                        : 'border border-line bg-white text-muted'"
-                    @click="selectedCategory = category"
-                >
-                    {{ category }}
-                </button>
+
+                <div v-if="categories.length" class="mt-3 flex gap-2 overflow-x-auto pb-1">
+                    <button
+                        type="button"
+                        class="shrink-0 rounded-full border-2 px-3 py-2 text-xs font-bold transition-colors"
+                        :class="selectedCategory === null
+                            ? 'border-ink bg-ink text-white'
+                            : 'border-stone-300 text-muted active:bg-stone-100'"
+                        @click="selectedCategory = null"
+                    >Semua</button>
+                    <button
+                        v-for="category in categories"
+                        :key="category"
+                        type="button"
+                        class="shrink-0 rounded-full border-2 px-3 py-2 text-xs font-bold transition-colors"
+                        :class="selectedCategory === category
+                            ? 'border-ink bg-ink text-white'
+                            : 'border-stone-300 text-muted active:bg-stone-100'"
+                        @click="selectedCategory = category"
+                    >{{ category }}</button>
+                </div>
+
+                <p
+                    v-if="cartMessage"
+                    class="mt-3 bg-warning-50 px-3 py-2 text-xs leading-5 text-warning-700"
+                    role="status"
+                >{{ cartMessage }}</p>
+
+                <div v-if="filteredProducts.length" class="mt-3">
+                    <ProductCard
+                        v-for="product in filteredProducts"
+                        :key="product.id"
+                        :product="product"
+                        :quantity="quantityFor(product.id)"
+                        @add="addItem(product)"
+                        @increase="increment(product.id)"
+                        @decrease="decrement(product.id)"
+                    />
+                </div>
+
+                <div v-else class="py-8 text-center">
+                    <p class="text-sm font-bold text-ink">Menu tidak ditemukan</p>
+                    <p class="mt-1 text-sm text-muted">Coba kata kunci lain.</p>
+                </div>
             </div>
-
-            <p
-                v-if="cartMessage"
-                class="mt-3 rounded-xl bg-warning-50 px-3 py-2 text-xs leading-5 text-warning-700"
-                role="status"
-            >
-                {{ cartMessage }}
-            </p>
-
-            <div v-if="filteredProducts.length" class="mt-4 space-y-3">
-                <ProductCard
-                    v-for="product in filteredProducts"
-                    :key="product.id"
-                    :product="product"
-                    :quantity="quantityFor(product.id)"
-                    @add="addItem(product)"
-                    @increase="increment(product.id)"
-                    @decrease="decrement(product.id)"
-                />
-            </div>
-
-            <section
-                v-else
-                class="mt-5 rounded-2xl border border-line bg-white p-6 text-center shadow-sm"
-            >
-                <h2 class="text-base font-semibold text-ink">Menu tidak ditemukan</h2>
-                <p class="mt-2 text-sm leading-6 text-muted">
-                    Coba kata kunci lain atau pilih kategori yang berbeda.
-                </p>
-            </section>
 
             <div
                 v-if="itemCount > 0"
-                class="sticky bottom-4 mt-5 flex items-center justify-between gap-3 rounded-2xl border border-brand-200 bg-white p-3 shadow-lg"
+                class="fixed bottom-0 left-1/2 z-40 w-full max-w-[480px] -translate-x-1/2 border-t-2 border-rose-700 bg-rose-600"
             >
-                <div class="min-w-0">
-                    <p class="text-xs font-medium text-muted">{{ itemCount }} item dipilih</p>
-                    <p class="text-base font-semibold text-ink">{{ subtotalLabel }}</p>
+                <div class="flex items-center justify-between gap-3 px-4 py-3">
+                    <div class="min-w-0 flex-1">
+                        <div class="flex items-center gap-2">
+                            <span class="text-xs font-extrabold uppercase tracking-wider text-white/80">TOTAL</span>
+                            <RouterLink
+                                :to="{ name: 'cart', params: { token: storeToken } }"
+                                class="flex h-7 w-7 items-center justify-center rounded-full bg-white/20 text-white transition-colors active:bg-white/30"
+                                aria-label="Lihat list pesanan"
+                            >
+                                <svg viewBox="0 0 24 24" fill="none" class="h-4 w-4" aria-hidden="true"><path d="m18 15-6-6-6 6" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                            </RouterLink>
+                        </div>
+                        <p class="mt-0.5 text-lg font-extrabold text-white">{{ subtotalLabel }}</p>
+                        <p class="text-[10px] font-bold text-white/70">*tambahkan catatan</p>
+                    </div>
+                    <RouterLink
+                        :to="{ name: 'confirm', params: { token: storeToken } }"
+                        class="min-h-[48px] rounded-lg bg-white px-5 text-sm font-extrabold uppercase text-rose-700 transition-colors active:bg-stone-100 focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-rose-600 inline-flex items-center justify-center"
+                    >PESAN &amp; ANTRI</RouterLink>
                 </div>
-                <RouterLink
-                    :to="{ name: 'cart', params: { token: storeToken } }"
-                    class="inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl bg-brand-600 px-4 text-sm font-semibold text-white transition hover:bg-brand-700"
-                >
-                    Lihat Keranjang
-                </RouterLink>
             </div>
         </template>
     </AppShell>

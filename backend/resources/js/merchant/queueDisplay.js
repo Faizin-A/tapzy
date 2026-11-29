@@ -25,12 +25,14 @@ const ACTIONS = {
         { key: 'call', label: 'Panggil kembali', tone: 'neutral' },
     ],
     called: [
-        { key: 'start', label: 'Mulai layani', tone: 'primary' },
+        { key: 'complete', label: 'Selesai', tone: 'primary' },
         { key: 'skip', label: 'Lewati', tone: 'neutral' },
-        { key: 'cancel', label: 'Batalkan', tone: 'danger' },
+        { key: 'cancel', label: 'Batal', tone: 'danger' },
     ],
     in_service: [
-        { key: 'complete', label: 'Selesaikan', tone: 'primary' },
+        { key: 'complete', label: 'Selesai', tone: 'primary' },
+        { key: 'skip', label: 'Lewati', tone: 'neutral' },
+        { key: 'cancel', label: 'Batal', tone: 'danger' },
     ],
 };
 

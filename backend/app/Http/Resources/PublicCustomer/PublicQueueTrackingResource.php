@@ -38,6 +38,10 @@ class PublicQueueTrackingResource extends JsonResource
         /** @var Store $store */
         $store = $this->resource['store'];
 
+        $queueList = $this->resource['queue_list'];
+
+        $serving = $queueList->first(fn ($q) => in_array($q->status, ['in_service', 'called'], true));
+
         return [
             'queue_number' => (int) $queue->queue_number,
             'formatted_number' => (string) $queue->formatted_number,
@@ -53,11 +57,17 @@ class PublicQueueTrackingResource extends JsonResource
                 'session_code' => (string) $session->session_code,
                 'session_date' => $session->session_date?->toDateString(),
                 'is_active' => (bool) $this->resource['is_session_active'],
+                'currently_serving' => $serving?->formatted_number,
             ],
             'store' => [
                 'name' => (string) $store->name,
                 'queue_prefix' => (string) $store->queue_prefix,
             ],
+            'queue_list' => $this->resource['queue_list']->map(fn ($q) => [
+                'formatted_number' => (string) $q->formatted_number,
+                'customer_name' => $q->customer_name,
+                'status' => (string) $q->status,
+            ])->values(),
         ];
     }
 }

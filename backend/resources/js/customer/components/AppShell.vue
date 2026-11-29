@@ -1,14 +1,20 @@
 <template>
-    <div class="mx-auto flex min-h-screen w-full max-w-md flex-col px-4 pb-8 pt-4 sm:px-6">
-        <header class="mb-5 flex items-center justify-between rounded-2xl border border-line bg-white/90 px-4 py-3 shadow-card backdrop-blur">
-            <span class="text-sm font-extrabold tracking-[0.24em] text-brand-600">TAPZY</span>
-            <span class="rounded-full bg-canvas px-3 py-1 text-xs font-bold text-muted">
-                Halaman pelanggan
-            </span>
+    <div class="mx-auto flex min-h-screen w-full max-w-[480px] flex-col bg-white">
+        <header v-if="storeName" class="border-b-[3px] border-ink px-4 py-4">
+            <h1 class="text-lg font-extrabold uppercase tracking-[0.1em] text-ink">{{ storeName }}</h1>
         </header>
 
-        <main class="flex-1">
+        <main class="flex flex-1 flex-col">
             <slot />
         </main>
     </div>
 </template>
+
+<script setup>
+defineProps({
+    storeName: {
+        type: String,
+        default: '',
+    },
+});
+</script>

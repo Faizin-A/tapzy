@@ -29,6 +29,7 @@ class PublicQueueTrackingService
      *   waiting_ahead: int,
      *   estimated_wait_minutes: int,
      *   is_session_active: bool,
+     *   queue_list: \Illuminate\Support\Collection,
      * }|null
      */
     public function track(string $accessToken): ?array
@@ -78,6 +79,15 @@ class PublicQueueTrackingService
             ? $waitingAhead * (int) $store->avg_service_time
             : 0;
 
+        $queueList = Queue::withoutGlobalScope(TenantScope::class)
+            ->where('store_id', $queue->store_id)
+            ->where('queue_session_id', $queue->queue_session_id)
+            ->whereIn('status', ['waiting', 'called', 'in_service', 'skipped'])
+            ->orderBy('queue_number')
+            ->select(['id', 'queue_number', 'formatted_number', 'customer_name', 'status'])
+            ->limit(50)
+            ->get();
+
         return [
             'queue' => $queue,
             'session' => $session,
@@ -85,6 +95,7 @@ class PublicQueueTrackingService
             'waiting_ahead' => $waitingAhead,
             'estimated_wait_minutes' => $estimatedWaitMinutes,
             'is_session_active' => $isSessionActive,
+            'queue_list' => $queueList,
         ];
     }
 

@@ -92,6 +92,42 @@
                     </button>
                 </div>
 
+                <div v-if="queue.order" class="mt-2.5">
+                    <button
+                        type="button"
+                        class="flex w-full items-center justify-between rounded-xl bg-canvas px-3 py-2 text-xs font-bold text-ink transition-colors hover:bg-stone-200/70"
+                        @click="toggleRowOrder(queue.id)"
+                    >
+                        <span class="flex items-center gap-1.5">
+                            <AppIcon name="bag" size="xs" />
+                            <span>{{ isRowOrderOpen(queue.id) ? 'Sembunyikan Pesanan' : 'Lihat Pesanan' }}</span>
+                            <span class="rounded-full bg-white px-2 py-0.5 text-[0.625rem] font-bold text-muted border border-line">{{ queue.order.total_items }} item</span>
+                        </span>
+                        <span class="flex items-center gap-1 font-extrabold text-brand-600">
+                            {{ formatCurrency(queue.order.total_price) }}
+                            <AppIcon :name="isRowOrderOpen(queue.id) ? 'chevron-up' : 'chevron-down'" size="xs" />
+                        </span>
+                    </button>
+
+                    <div v-if="isRowOrderOpen(queue.id)" class="mt-2 space-y-2 rounded-xl border border-line bg-canvas/60 p-3 text-xs">
+                        <ul v-if="queue.order.items?.length" class="divide-y divide-line">
+                            <li v-for="item in queue.order.items" :key="item.id" class="flex items-start justify-between gap-3 py-2 first:pt-0 last:pb-0">
+                                <div class="min-w-0">
+                                    <p class="font-semibold text-ink">{{ item.product_name }}</p>
+                                    <p class="mt-0.5 text-[0.6875rem] text-muted">{{ item.quantity }} × {{ formatCurrency(item.unit_price) }}</p>
+                                    <p v-if="item.notes" class="mt-0.5 text-[0.6875rem] italic text-warning-800">Catatan: {{ item.notes }}</p>
+                                </div>
+                                <span class="shrink-0 font-bold text-ink">{{ formatCurrency(item.subtotal) }}</span>
+                            </li>
+                        </ul>
+                        <p v-else class="text-muted">Rincian menu sedang dimuat...</p>
+
+                        <p v-if="queue.order.notes" class="rounded-lg bg-white p-2 text-[0.6875rem] leading-4 text-stone-700 border border-line">
+                            <span class="font-bold text-ink">Catatan:</span> {{ queue.order.notes }}
+                        </p>
+                    </div>
+                </div>
+
                 <div v-if="queueActions(queue.status).length" class="mt-3 flex flex-wrap gap-1.5 border-t border-line/80 pt-3">
                     <button
                         v-for="action in queueActions(queue.status)"
@@ -105,6 +141,16 @@
                     >
                         {{ isPending(queue, action.key) ? 'Memproses...' : action.label }}
                     </button>
+                    <a
+                        v-if="queueWhatsAppUrl(queue)"
+                        :href="queueWhatsAppUrl(queue)"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="inline-flex items-center gap-1 rounded-xl border border-success-200 bg-success-50 px-3 py-2 text-[0.6875rem] font-extrabold uppercase tracking-wide text-success-700 hover:bg-success-100"
+                    >
+                        <AppIcon name="message" size="xs" />
+                        Hubungi
+                    </a>
                 </div>
             </article>
         </div>
@@ -119,8 +165,11 @@
             :store-name="storeName"
             :loading="detailLoading"
             :error="detailError"
+            :action-loading="actionLoading"
+            :pending-action="pendingAction"
             @close="closeDetail"
             @retry="detailQueue && loadDetail(detailQueue.id)"
+            @action="perform"
         />
 
         <ConfirmDialog
@@ -146,8 +195,9 @@ import QueueDetailModal from '../components/QueueDetailModal.vue';
 import { useMerchantContext } from '../composables/useMerchantContext';
 import { useQueueRealtimeRefresh } from '../composables/useQueueRealtimeRefresh';
 import { createQueueActions } from '../queueActionFlow';
-import { queueActionClass, queueActions, queueStatusClass, queueStatusLabel } from '../queueDisplay';
+import { formatCurrency, queueActionClass, queueActions, queueStatusClass, queueStatusLabel } from '../queueDisplay';
 import { useToast } from '../toast';
+import { normalizeWhatsAppNumber, whatsappUrl } from '../whatsapp';
 
 const tabs = [
     { value: 'active', label: 'Antrian' },
@@ -169,7 +219,20 @@ const detailQueue = ref(null);
 const detailLoading = ref(false);
 const detailError = ref('');
 const confirmState = reactive({ open: false, queue: null, key: '' });
+const expandedRowOrders = ref(new Set());
 let detailRequestId = 0;
+
+function toggleRowOrder(queueId) {
+    if (expandedRowOrders.value.has(queueId)) {
+        expandedRowOrders.value.delete(queueId);
+    } else {
+        expandedRowOrders.value.add(queueId);
+    }
+}
+
+function isRowOrderOpen(queueId) {
+    return expandedRowOrders.value.has(queueId);
+}
 
 const currentQueue = computed(() => activeQueues.value.find((queue) => queue.status === 'in_service') ?? activeQueues.value.find((queue) => queue.status === 'called') ?? null);
 const activeRows = computed(() => activeQueues.value.filter((queue) => queue.id !== currentQueue.value?.id));
@@ -342,6 +405,14 @@ function formatTime(value) {
 
 function shortNumber(value) {
     return String(value ?? '').split('-').pop() || '—';
+}
+
+function queueWhatsAppUrl(queue) {
+    if (!queue?.customer_phone || !normalizeWhatsAppNumber(queue.customer_phone)) {
+        return null;
+    }
+    const msg = `Halo! Kami dari ${storeName.value || 'toko'}. Nomor antrean Anda adalah ${queue.formatted_number ?? ''}. Silakan menuju konter sekarang. Terima kasih.`;
+    return whatsappUrl(queue.customer_phone, msg);
 }
 
 function numberClass(status) {

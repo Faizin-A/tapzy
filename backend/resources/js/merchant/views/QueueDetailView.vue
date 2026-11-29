@@ -28,7 +28,7 @@
 
             <QueueDetailPanel :queue="queue" :store-name="storeName" />
 
-            <div v-if="actions.length" class="mt-4 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+            <div v-if="actions.length" class="mt-4 flex flex-wrap gap-2">
                 <button
                     v-for="action in actions"
                     :key="action.key"
@@ -41,6 +41,16 @@
                 >
                     {{ pendingAction === action.key ? 'Memproses...' : action.label }}
                 </button>
+                <a
+                    v-if="whatsAppLink"
+                    :href="whatsAppLink"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="inline-flex items-center gap-1.5 rounded-xl border border-success-400 bg-success-600 px-4 py-3 text-xs font-extrabold uppercase tracking-wide text-white transition-colors hover:bg-success-700"
+                >
+                    <AppIcon name="message" size="xs" />
+                    Hubungi
+                </a>
             </div>
         </template>
 
@@ -68,6 +78,7 @@ import { useQueueRealtimeRefresh } from '../composables/useQueueRealtimeRefresh'
 import { createQueueActions } from '../queueActionFlow';
 import { queueActionClass, queueActions } from '../queueDisplay';
 import { useToast } from '../toast';
+import { normalizeWhatsAppNumber, whatsappUrl } from '../whatsapp';
 
 const route = useRoute();
 const router = useRouter();
@@ -80,6 +91,13 @@ const actionLoading = ref(false);
 const pendingAction = ref(null);
 const confirmState = reactive({ open: false, key: '' });
 const actions = computed(() => queueActions(queue.value?.status));
+const whatsAppLink = computed(() => {
+    if (!queue.value?.customer_phone || !normalizeWhatsAppNumber(queue.value.customer_phone)) {
+        return null;
+    }
+    const msg = `Halo! Kami dari ${storeName.value || 'toko'}. Nomor antrean Anda adalah ${queue.value.formatted_number ?? ''}. Silakan menuju konter sekarang. Terima kasih.`;
+    return whatsappUrl(queue.value.customer_phone, msg);
+});
 const confirmMessage = computed(() => confirmState.key === 'cancel'
     ? `Antrean ${queue.value?.formatted_number ?? ''} akan dibatalkan dan tidak dapat dikembalikan.`
     : `Antrean ${queue.value?.formatted_number ?? ''} akan ditandai selesai.`);
