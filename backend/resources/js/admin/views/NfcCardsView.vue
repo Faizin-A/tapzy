@@ -67,24 +67,6 @@
             <p v-if="qrStatus" class="mt-2 text-xs font-bold text-info-800">{{ qrStatus }}</p>
         </aside>
 
-        <aside v-if="retrievedUrl" class="mt-5 rounded-xl border border-info-300 bg-info-50 p-4 text-info-900">
-            <h2 class="font-semibold">URL kartu {{ selectedCard?.label }}</h2>
-            <code class="mt-3 block overflow-x-auto rounded-lg border border-info-200 bg-white p-3 text-xs">{{ retrievedUrl }}</code>
-            <div class="mt-3 flex flex-wrap gap-2">
-                <button class="rounded-lg bg-info-700 px-3 py-2 text-sm font-semibold text-white" @click="copyRetrievedUrl">{{ retrievedCopied ? 'Tersalin' : 'Salin URL' }}</button>
-                <button
-                    v-if="isNfcSupported"
-                    class="rounded-lg bg-brand-600 px-3 py-2 text-sm font-semibold text-white"
-                    :disabled="isWritingToChip"
-                    @click="writeUrlToChip(retrievedUrl)"
-                >
-                    {{ isWritingToChip ? 'Menulis ke chip…' : 'Tulis ke Chip NFC' }}
-                </button>
-                <button class="rounded-lg border border-info-800 px-3 py-2 text-sm" @click="retrievedUrl = ''">Tutup</button>
-            </div>
-            <p v-if="nfcWriteStatus" class="mt-2 text-xs font-bold text-info-800">{{ nfcWriteStatus }}</p>
-        </aside>
-
         <form v-if="editingCard" class="mt-5 grid gap-4 rounded-xl border border-line bg-white p-5 sm:grid-cols-2" @submit.prevent="saveCard">
             <h2 class="font-semibold sm:col-span-2">Edit {{ editingCard.label }}</h2>
             <label class="text-sm font-medium">Label<input v-model.trim="editForm.label" class="mt-1 block w-full rounded-lg border border-line px-3 py-2" maxlength="100" required></label>
