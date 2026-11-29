@@ -31,7 +31,6 @@
             </div>
             <div v-if="oneTimeQrCode" class="mt-4 flex flex-col items-center gap-2 rounded-lg border border-warning-200 bg-white p-4">
                 <img :src="oneTimeQrCode" alt="QR Code" class="h-48 w-48" />
-                <p v-if="oneTimeCard?.label" class="text-sm font-bold text-ink">{{ oneTimeCard.label }}</p>
                 <button class="rounded-lg bg-brand-600 px-3 py-2 text-sm font-semibold text-white" @click="downloadQr(oneTimeQrCode, oneTimeCard?.label ?? 'kartu')">Download QR (PNG)</button>
             </div>
             <p v-if="nfcWriteStatus" class="mt-2 text-xs font-bold text-brand-700">{{ nfcWriteStatus }}</p>
@@ -62,7 +61,6 @@
             </div>
             <div v-if="retrievedQrCode" class="mt-4 flex flex-col items-center gap-2 rounded-lg border border-info-200 bg-white p-4">
                 <img :src="retrievedQrCode" alt="QR Code" class="h-48 w-48" />
-                <p v-if="selectedCard?.label" class="text-sm font-bold text-ink">{{ selectedCard.label }}</p>
                 <button class="rounded-lg bg-brand-600 px-3 py-2 text-sm font-semibold text-white" @click="downloadQr(retrievedQrCode, selectedCard?.label ?? 'kartu')">Download QR (PNG)</button>
             </div>
             <p v-if="nfcWriteStatus" class="mt-2 text-xs font-bold text-info-800">{{ nfcWriteStatus }}</p>
@@ -138,7 +136,7 @@
             <div v-else class="divide-y divide-stone-100">
                 <article v-for="card in cards" :key="card.id" class="flex flex-wrap items-center justify-between gap-4 p-4 sm:px-5">
                     <div class="min-w-48"><h2 class="font-semibold text-ink">{{ card.label }}</h2><p class="mt-1 text-xs text-muted">{{ storeName(card.store_id) }} · {{ typeName(card.type) }} · UID ••••{{ String(card.card_uid).slice(-4) }}</p><p class="mt-1 text-xs text-muted">Dibuat {{ formatDate(card.created_at) }}</p></div>
-                    <div class="flex flex-wrap items-center gap-2"><span class="rounded-full px-2.5 py-1 text-xs font-medium" :class="card.is_active ? 'bg-success-50 text-success-800' : 'bg-warning-100 text-warning-800'">{{ card.is_active ? 'Aktif' : 'Menunggu aktivasi merchant' }}</span><button class="rounded-lg border border-line px-3 py-2 text-xs" :disabled="busyId === card.id" @click="showDetails(card)">Detail</button><button class="rounded-lg border border-info-300 px-3 py-2 text-xs" :disabled="busyId === card.id" @click="retrieveUrl(card)">Lihat URL</button><button class="rounded-lg border border-line px-3 py-2 text-xs" @click="beginEdit(card)">Edit</button><button class="rounded-lg border border-line px-3 py-2 text-xs font-medium" :disabled="busyId === card.id" @click="toggle(card)">{{ busyId === card.id ? 'Memproses…' : card.is_active ? 'Nonaktifkan' : 'Aktifkan' }}</button><button class="rounded-lg border border-line px-3 py-2 text-xs" :disabled="busyId === card.id" @click="archive(card)">Arsipkan</button><button class="rounded-lg border border-rose-300 px-3 py-2 text-xs text-rose-700" :disabled="busyId === card.id" @click="forceDelete(card)">Hapus permanen</button></div>
+                    <div class="flex flex-wrap items-center gap-2"><span class="rounded-full px-2.5 py-1 text-xs font-medium" :class="card.is_active ? 'bg-success-50 text-success-800' : 'bg-canvas text-muted'">{{ card.is_active ? 'Aktif' : 'Nonaktif' }}</span><button class="rounded-lg border border-line px-3 py-2 text-xs" :disabled="busyId === card.id" @click="showDetails(card)">Detail</button><button class="rounded-lg border border-info-300 px-3 py-2 text-xs" :disabled="busyId === card.id" @click="retrieveUrl(card)">Lihat URL</button><button class="rounded-lg border border-line px-3 py-2 text-xs" @click="beginEdit(card)">Edit</button><button class="rounded-lg border border-line px-3 py-2 text-xs font-medium" :disabled="busyId === card.id" @click="toggle(card)">{{ busyId === card.id ? 'Memproses…' : card.is_active ? 'Nonaktifkan' : 'Aktifkan' }}</button><button class="rounded-lg border border-line px-3 py-2 text-xs" :disabled="busyId === card.id" @click="archive(card)">Arsipkan</button><button class="rounded-lg border border-rose-300 px-3 py-2 text-xs text-rose-700" :disabled="busyId === card.id" @click="forceDelete(card)">Hapus permanen</button></div>
                 </article>
             </div>
         </div>

@@ -38,7 +38,7 @@
 
                 <label class="merchant-label mt-3">
                     Deskripsi
-                    <textarea v-model="form.description" class="merchant-input min-h-24 resize-y" rows="3" maxlength="5000" placeholder="Ceritakan singkat tentang toko Anda"></textarea>
+                    <textarea v-model="form.description" class="merchant-input min-h-24 resize-y" rows="3" maxlength="5000" placeholder="Ceritakan singkat tentang toko Anda" />
                     <FieldError :errors="fieldErrors.description" />
                 </label>
 
@@ -53,14 +53,14 @@
                 <div class="flex items-center gap-2">
                     <span class="flex h-8 w-8 items-center justify-center rounded-xl bg-info-50 text-info-600"><AppIcon name="link" size="sm" /></span>
                     <div>
-                        <h2 class="text-sm font-bold text-ink">Lokasi &amp; layanan</h2>
+                        <h2 class="text-sm font-bold text-ink">Lokasi & layanan</h2>
                         <p class="text-xs text-muted">Alamat, Maps, dan estimasi waktu.</p>
                     </div>
                 </div>
 
                 <label class="merchant-label mt-4">
                     Alamat / lokasi
-                    <textarea v-model="form.address" class="merchant-input min-h-20 resize-y" rows="2" maxlength="1000" placeholder="Alamat lengkap toko"></textarea>
+                    <textarea v-model="form.address" class="merchant-input min-h-20 resize-y" rows="2" maxlength="1000" placeholder="Alamat lengkap toko" />
                     <FieldError :errors="fieldErrors.address" />
                 </label>
 
@@ -99,57 +99,22 @@
                 <div class="flex items-center gap-2">
                     <span class="flex h-8 w-8 items-center justify-center rounded-xl bg-success-50 text-success-700"><AppIcon name="qr" size="sm" /></span>
                     <div>
-                        <h2 class="text-sm font-bold text-ink">Kartu NFC &amp; QR Code</h2>
-                        <p class="text-xs text-muted">Kartu NFC dan QR code untuk akses toko oleh pelanggan.</p>
+                        <h2 class="text-sm font-bold text-ink">QR Code Toko</h2>
+                        <p class="text-xs text-muted">QR code untuk akses toko oleh pelanggan.</p>
                     </div>
                 </div>
 
-                <div v-if="nfcLoading" class="mt-4 text-center text-sm text-muted">Memuat kartu NFC…</div>
+                <div v-if="qrLoading" class="mt-4 text-center text-sm text-muted">Memuat QR code…</div>
 
-                <div v-else-if="!nfcCard" class="mt-4 rounded-2xl border border-dashed border-line bg-canvas p-5 text-center">
-                    <p class="text-sm font-bold text-ink">Belum ada kartu NFC</p>
+                <div v-else-if="qrCode" class="mt-4 flex flex-col items-center gap-3">
+                    <img :src="qrCode" alt="QR Code Toko" class="h-48 w-48 rounded-lg border border-line bg-white p-2" />
+                    <p class="text-xs text-muted text-center">Cetak QR code ini dan tempel di meja atau konter. Pelanggan dapat memindai untuk mengakses toko Anda.</p>
+                    <button class="merchant-btn-primary" @click="downloadQr(qrCode, 'qr-toko')">Download QR (PNG)</button>
+                </div>
+
+                <div v-else class="mt-4 rounded-2xl border border-dashed border-line bg-canvas p-5 text-center">
+                    <p class="text-sm font-bold text-ink">Belum ada QR code</p>
                     <p class="mt-1 text-xs text-muted">Hubungi admin untuk menerbitkan kartu NFC/QR untuk toko Anda.</p>
-                </div>
-
-                <div v-else class="mt-4 space-y-3">
-                    <div class="flex items-center justify-between">
-                        <div>
-                            <p class="text-sm font-bold text-ink">{{ nfcCard.label }}</p>
-                            <p class="text-xs text-muted">{{ nfcCard.is_active ? 'Aktif' : 'Menunggu aktivasi' }}</p>
-                        </div>
-                        <span class="rounded-full px-2.5 py-1 text-xs font-medium" :class="nfcCard.is_active ? 'bg-success-50 text-success-800' : 'bg-warning-100 text-warning-800'">
-                            {{ nfcCard.is_active ? 'Aktif' : 'Nonaktif' }}
-                        </span>
-                    </div>
-
-                    <div v-if="!nfcCard.is_active" class="rounded-2xl border border-warning-200 bg-warning-50 p-4">
-                        <p class="text-sm font-bold text-warning-800">Kartu menunggu aktivasi</p>
-                        <p class="mt-1 text-xs text-warning-700">
-                            Lengkapi profil toko (minimal nama toko) terlebih dahulu, lalu aktifkan kartu.
-                        </p>
-                        <button
-                            v-if="isProfileComplete"
-                            class="mt-3 merchant-btn-primary w-full"
-                            :disabled="activating"
-                            @click="activateCard"
-                        >
-                            {{ activating ? 'Mengaktifkan…' : 'Aktifkan Kartu' }}
-                        </button>
-                        <p v-else class="mt-2 text-xs text-warning-600">
-                            Lengkapi nama toko terlebih dahulu untuk mengaktifkan kartu.
-                        </p>
-                    </div>
-
-                    <div v-if="nfcCard.is_active && qrCode" class="flex flex-col items-center gap-3 rounded-2xl border border-line bg-canvas p-4">
-                        <img :src="qrCode" alt="QR Code Toko" class="h-48 w-48 rounded-lg border border-line bg-white p-2" />
-                        <p v-if="nfcCard.label" class="text-xs font-bold text-ink">{{ nfcCard.label }}</p>
-                        <p class="text-xs text-muted text-center">Cetak QR code ini dan tempel di meja atau konter. Pelanggan dapat memindai untuk mengakses toko Anda.</p>
-                        <button class="merchant-btn-primary" @click="downloadQr(qrCode, nfcCard.label || 'qr-toko')">Download QR (PNG)</button>
-                    </div>
-
-                    <div v-if="nfcCard.is_active && !qrCode && !qrLoading" class="text-center text-sm text-muted">
-                        QR code sedang dimuat…
-                    </div>
                 </div>
             </section>
 
@@ -163,9 +128,9 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue';
+import { onMounted, reactive, ref } from 'vue';
 import { RouterLink } from 'vue-router';
-import { activateNfcCard, errorMessage, getNfcCardQr, listNfcCards, loadProfile, updateProfile } from '../api';
+import { errorMessage, getNfcCard, getNfcCardQr, listNfcCards, loadProfile, updateProfile } from '../api';
 import AppIcon from '../components/AppIcon.vue';
 import FieldError from '../components/FieldError.vue';
 import { useMerchantContext } from '../composables/useMerchantContext';
@@ -182,15 +147,8 @@ const loadError = ref('');
 const fieldErrors = ref({});
 const form = reactive({ name: '', description: '', phone: '', address: '', google_maps_url: '', avg_service_time: 10, queue_prefix: '', ordering_mode: 'queue_and_order' });
 
-const nfcCard = ref(null);
-const nfcLoading = ref(true);
 const qrCode = ref('');
 const qrLoading = ref(true);
-const activating = ref(false);
-
-const isProfileComplete = computed(() => {
-    return (form.name ?? '').trim() !== '';
-});
 
 function setForm(value) {
     profile.value = value;
@@ -208,54 +166,20 @@ async function load() {
     }
 }
 
-async function loadNfcCard() {
-    nfcLoading.value = true;
-    nfcCard.value = null;
-    try {
-        const result = await listNfcCards({ per_page: 1 });
-        const cards = result?.data ?? [];
-        if (cards.length > 0) {
-            nfcCard.value = cards[0];
-            if (nfcCard.value.is_active) {
-                await loadQrCode(nfcCard.value.id);
-            }
-        }
-    } catch {
-        nfcCard.value = null;
-    } finally {
-        nfcLoading.value = false;
-    }
-}
-
-async function loadQrCode(cardId) {
+async function loadQrCode() {
     qrLoading.value = true;
     qrCode.value = '';
     try {
-        const result = await getNfcCardQr(cardId);
-        qrCode.value = result?.data_uri ?? '';
+        const result = await listNfcCards({ per_page: 1 });
+        const cards = result?.data ?? [];
+        if (cards.length > 0 && cards[0]?.id) {
+            const qrResult = await getNfcCardQr(cards[0].id);
+            qrCode.value = qrResult?.data_uri ?? '';
+        }
     } catch {
         qrCode.value = '';
     } finally {
         qrLoading.value = false;
-    }
-}
-
-async function activateCard() {
-    if (!nfcCard.value || !isProfileComplete.value) return;
-    activating.value = true;
-    error.value = '';
-    try {
-        const updated = await activateNfcCard(nfcCard.value.id);
-        nfcCard.value = updated;
-        if (updated.is_active) {
-            await loadQrCode(updated.id);
-        }
-        toast.success('Kartu NFC berhasil diaktifkan.');
-    } catch (exception) {
-        error.value = errorMessage(exception);
-        toast.error(error.value);
-    } finally {
-        activating.value = false;
     }
 }
 
@@ -302,7 +226,7 @@ async function downloadQr(dataUri, filename) {
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;
-            a.download = (filename || 'qr-code') + '.png';
+            a.download = `${filename || 'qr-code'}.png`;
             document.body.appendChild(a);
             a.click();
             document.body.removeChild(a);
@@ -315,6 +239,6 @@ async function downloadQr(dataUri, filename) {
 
 onMounted(() => {
     load();
-    loadNfcCard();
+    loadQrCode();
 });
 </script>

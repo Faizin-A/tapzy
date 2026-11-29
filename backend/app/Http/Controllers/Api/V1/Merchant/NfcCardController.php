@@ -43,21 +43,8 @@ class NfcCardController extends Controller
     public function show(Request $request, NfcCard $nfcCard): MerchantNfcCardResource
     {
         Gate::forUser($this->actor($request))->authorize('view', $nfcCard);
+
         return MerchantNfcCardResource::make($nfcCard);
-    }
-
-    public function activate(Request $request, NfcCard $nfcCard): MerchantNfcCardResource
-    {
-        Gate::forUser($this->actor($request))->authorize('view', $nfcCard);
-
-        $card = app(\App\Services\NfcCard\NfcCardManagementService::class)->activateByMerchant(
-            $nfcCard,
-            $this->actor($request),
-            $request->ip(),
-            $request->userAgent(),
-        );
-
-        return MerchantNfcCardResource::make($card);
     }
 
     public function qr(Request $request, NfcCard $nfcCard): JsonResponse
