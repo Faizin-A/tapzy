@@ -102,7 +102,7 @@ function isPending(key) {
 function darkActionClass(tone) {
     return {
         primary: 'bg-success-600 text-white hover:bg-success-700 disabled:opacity-50',
-        danger: 'border border-white/20 text-brand-100 hover:bg-white/10 disabled:opacity-50',
+        danger: 'bg-rose-600 text-white hover:bg-rose-700 disabled:opacity-50',
         neutral: 'border border-white/20 text-white hover:bg-white/10 disabled:opacity-50',
     }[tone] ?? queueActionClass(tone);
 }

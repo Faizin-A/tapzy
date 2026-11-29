@@ -39,7 +39,23 @@
                             <p>{{ error }}</p>
                             <button type="button" class="mt-3 font-bold underline" @click="$emit('retry')">Coba lagi</button>
                         </div>
-                        <QueueDetailPanel v-else-if="queue" :queue="queue" :store-name="storeName" />
+                        <template v-else-if="queue">
+                            <QueueDetailPanel :queue="queue" :store-name="storeName" />
+                            <div v-if="actions.length" class="mt-4 flex flex-wrap gap-2">
+                                <button
+                                    v-for="action in actions"
+                                    :key="action.key"
+                                    type="button"
+                                    class="rounded-xl px-4 py-3 text-xs font-extrabold uppercase tracking-wide disabled:cursor-not-allowed"
+                                    :class="queueActionClass(action.tone)"
+                                    :disabled="actionLoading"
+                                    :aria-busy="isPending(action.key)"
+                                    @click="$emit('action', queue, action.key)"
+                                >
+                                    {{ isPending(action.key) ? 'Memproses...' : action.label }}
+                                </button>
+                            </div>
+                        </template>
                     </div>
                 </div>
             </div>
@@ -48,9 +64,10 @@
 </template>
 
 <script setup>
-import { onUnmounted, watch } from 'vue';
+import { computed, onUnmounted, watch } from 'vue';
 import AppIcon from './AppIcon.vue';
 import QueueDetailPanel from './QueueDetailPanel.vue';
+import { queueActionClass, queueActions } from '../queueDisplay';
 
 const props = defineProps({
     open: { type: Boolean, default: false },
@@ -58,9 +75,17 @@ const props = defineProps({
     storeName: { type: String, default: '' },
     loading: { type: Boolean, default: false },
     error: { type: String, default: '' },
+    actionLoading: { type: Boolean, default: false },
+    pendingAction: { type: Object, default: null },
 });
 
-const emit = defineEmits(['close', 'retry']);
+const emit = defineEmits(['close', 'retry', 'action']);
+
+const actions = computed(() => queueActions(props.queue?.status));
+
+function isPending(key) {
+    return props.pendingAction?.key === key && props.pendingAction?.queueId === props.queue?.id;
+}
 
 function onKeydown(event) {
     if (event.key === 'Escape' && props.open) emit('close');

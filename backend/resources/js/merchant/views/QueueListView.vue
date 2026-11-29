@@ -119,8 +119,11 @@
             :store-name="storeName"
             :loading="detailLoading"
             :error="detailError"
+            :action-loading="actionLoading"
+            :pending-action="pendingAction"
             @close="closeDetail"
             @retry="detailQueue && loadDetail(detailQueue.id)"
+            @action="perform"
         />
 
         <ConfirmDialog
