@@ -29,7 +29,7 @@ class StoreController extends Controller
     public function index(IndexStoreRequest $request): AnonymousResourceCollection
     {
         $validated = $request->validated();
-        $query = Store::query()->withExists([
+        $query = Store::query()->with(['currentSubscription.plan', 'primaryMerchant'])->withExists([
             'users as has_primary_merchant' => fn ($users) => $users
                 ->where('role', 'merchant')
                 ->where('is_primary', true),
@@ -77,14 +77,14 @@ class StoreController extends Controller
             $request->userAgent(),
         );
 
-        return StoreResource::make($store)->response()->setStatusCode(201);
+        return StoreResource::make($store->load(['currentSubscription.plan', 'primaryMerchant']))->response()->setStatusCode(201);
     }
 
     public function show(Request $request, Store $store): StoreResource
     {
         Gate::forUser($this->actor($request))->authorize('manage', $store);
 
-        return StoreResource::make($store);
+        return StoreResource::make($store->load(['currentSubscription.plan', 'primaryMerchant']));
     }
 
     public function update(UpdateStoreRequest $request, Store $store): StoreResource
@@ -97,7 +97,7 @@ class StoreController extends Controller
             $request->userAgent(),
         );
 
-        return StoreResource::make($store);
+        return StoreResource::make($store->load(['currentSubscription.plan', 'primaryMerchant']));
     }
 
     public function updateStatus(UpdateStoreStatusRequest $request, Store $store): StoreResource
@@ -110,7 +110,7 @@ class StoreController extends Controller
             $request->userAgent(),
         );
 
-        return StoreResource::make($store);
+        return StoreResource::make($store->load(['currentSubscription.plan', 'primaryMerchant']));
     }
 
     public function updateExpiry(UpdateStoreExpiryRequest $request, Store $store): StoreResource
@@ -123,7 +123,7 @@ class StoreController extends Controller
             $request->userAgent(),
         );
 
-        return StoreResource::make($store);
+        return StoreResource::make($store->load(['currentSubscription.plan', 'primaryMerchant']));
     }
 
     public function destroy(Request $request, Store $store): Response

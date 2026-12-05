@@ -62,6 +62,11 @@ class NfcCard extends Model
         return $this->belongsTo(Store::class);
     }
 
+    public function inventory(): BelongsTo
+    {
+        return $this->belongsTo(NfcCardInventory::class, 'inventory_id');
+    }
+
     /**
      * Get the queues created through the card.
      *

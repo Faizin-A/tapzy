@@ -11,11 +11,15 @@
             <h2 class="text-base font-extrabold text-ink">Status subscription</h2>
             <p v-if="loading" class="mt-2 text-sm text-muted">Memuat…</p>
             <template v-else>
-                <p class="mt-2 text-sm text-muted">Status: <strong class="text-ink">{{ subscription?.status ?? 'belum ada' }}</strong></p>
-                <p class="text-sm text-muted">Paket: {{ subscription?.plan?.name ?? 'Trial / belum ada' }}</p>
-                <p class="text-sm text-muted">Berakhir: {{ formatDate(subscription?.current_period_end || subscription?.trial_ends_at) }}</p>
+                <p class="mt-2 text-sm text-muted">Masa berlaku toko: <strong class="text-ink">{{ formatDate(store?.expires_at) }}</strong></p>
+                <p class="text-sm text-muted">Status subscription: <strong class="text-ink">{{ subscription?.status ?? 'Belum memiliki subscription' }}</strong></p>
+                <p class="text-sm text-muted">Paket: {{ subscription?.plan?.name ?? (subscription ? 'Trial' : 'Belum ada') }}</p>
+                <p v-if="subscription" class="text-sm text-muted">Mulai subscription: {{ formatDate(subscription.current_period_start) }}</p>
+                <p v-if="subscription" class="text-sm text-muted">Berakhir subscription: {{ formatDate(subscription.current_period_end || subscription.trial_ends_at) }}</p>
+                <p v-if="subscription" class="text-sm text-muted">Sisa masa subscription: {{ remaining(subscription) }}</p>
                 <p class="text-sm text-muted">Dapat beroperasi: {{ canOperate ? 'Ya' : 'Tidak' }}</p>
-                <button type="button" class="merchant-btn-secondary mt-3" @click="startTrial">Mulai trial 7 hari</button>
+                <p v-if="!subscription" class="mt-2 text-sm text-warning-800">Toko belum memiliki subscription. Mulai trial untuk mengaktifkan operasional sesuai kebijakan TAPZY.</p>
+                <button v-if="!subscription" type="button" class="merchant-btn-secondary mt-3" @click="startTrial">Mulai trial 7 hari</button>
             </template>
         </section>
 
@@ -77,6 +81,7 @@ import AppIcon from '../components/AppIcon.vue';
 const loading = ref(true);
 const error = ref('');
 const subscription = ref(null);
+const store = ref(null);
 const canOperate = ref(false);
 const plans = ref([]);
 const selectedPlan = ref(null);
@@ -92,6 +97,7 @@ async function load() {
     error.value = '';
     try {
         const result = await loadSubscription();
+        store.value = result.store;
         subscription.value = result.subscription;
         canOperate.value = result.can_operate;
         plans.value = await listSubscriptionPlans();
@@ -155,6 +161,13 @@ async function startTrial() {
 
 function formatDate(value) {
     return value ? new Date(value).toLocaleString('id-ID') : '—';
+}
+
+function remaining(item) {
+    const end = item.current_period_end || item.trial_ends_at;
+    if (!end) return 'Tidak ditentukan';
+    const days = Math.ceil((new Date(end).getTime() - Date.now()) / 86400000);
+    return days > 0 ? `${days} hari` : 'Sudah berakhir';
 }
 
 onMounted(load);

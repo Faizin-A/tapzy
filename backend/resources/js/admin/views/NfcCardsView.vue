@@ -37,6 +37,16 @@
             <p v-if="qrStatus" class="mt-2 text-xs font-bold text-brand-700">{{ qrStatus }}</p>
         </aside>
 
+        <aside v-if="oneTimeActivationCode" class="mt-3 rounded-xl border border-rose-300 bg-rose-50 p-4 text-rose-900">
+            <h2 class="font-bold">Kode aktivasi rahasia merchant — tampil sekali</h2>
+            <p class="mt-1 text-sm leading-5">Serahkan kode ini kepada pemilik melalui kanal terpisah dari URL/QR NFC. Jangan tulis atau cetak kode pada kartu maupun QR.</p>
+            <code class="mt-3 block overflow-x-auto rounded-lg border border-rose-200 bg-white p-3 text-center font-mono text-lg font-extrabold tracking-[0.12em]">{{ oneTimeActivationCode }}</code>
+            <div class="mt-3 flex flex-wrap items-center gap-3">
+                <button class="rounded-lg bg-rose-700 px-3 py-2 text-sm font-semibold text-white" @click="copyActivationCode">{{ activationCodeCopied ? 'Tersalin' : 'Salin kode untuk diserahkan terpisah' }}</button>
+                <span v-if="oneTimeActivationExpiresAt" class="text-xs">Berlaku sampai {{ formatDate(oneTimeActivationExpiresAt) }}</span>
+            </div>
+        </aside>
+
         <aside v-if="retrievedUrl" class="mt-5 rounded-xl border border-info-300 bg-info-50 p-4 text-info-900">
             <h2 class="font-semibold">URL kartu {{ selectedCard?.label }}</h2>
             <code class="mt-3 block overflow-x-auto rounded-lg border border-info-200 bg-white p-3 text-xs">{{ retrievedUrl }}</code>
@@ -78,11 +88,21 @@
             <h2 class="font-semibold">Detail kartu: {{ selectedCard.label }}</h2>
             <p class="mt-2 text-sm text-muted">Toko {{ storeName(selectedCard.store_id) }} · {{ typeName(selectedCard.type) }} · {{ selectedCard.is_active ? 'Aktif' : 'Nonaktif' }}</p>
             <p class="mt-1 text-xs text-muted">Diterbitkan {{ formatDate(selectedCard.created_at) }} · Diaktifkan {{ formatDate(selectedCard.activated_at) }} · Terakhir digunakan {{ formatDate(selectedCard.last_used_at) }}</p>
-            <button class="mt-3 rounded-lg border px-3 py-2 text-sm" @click="selectedCard = null">Tutup detail</button>
+            <div class="mt-3 flex flex-wrap gap-2">
+                <button v-if="!selectedCard.is_active" class="rounded-lg border border-rose-300 px-3 py-2 text-sm font-semibold text-rose-800" :disabled="reissuingActivationCode" @click="issueActivationCode(selectedCard)">{{ reissuingActivationCode ? 'Menerbitkan…' : 'Terbitkan ulang kode aktivasi' }}</button>
+                <button class="rounded-lg border px-3 py-2 text-sm" @click="selectedCard = null">Tutup detail</button>
+            </div>
+        </aside>
+
+        <aside v-if="reissuedActivationCode" class="mt-3 rounded-xl border border-rose-300 bg-rose-50 p-4 text-rose-900">
+            <h2 class="font-bold">Kode aktivasi baru — tampil sekali</h2>
+            <p class="mt-1 text-sm">Kode sebelumnya telah dicabut. Serahkan kode baru secara terpisah dari URL NFC.</p>
+            <code class="mt-3 block overflow-x-auto rounded-lg border border-rose-200 bg-white p-3 text-center font-mono text-lg font-extrabold tracking-[0.12em]">{{ reissuedActivationCode }}</code>
+            <button class="mt-3 rounded-lg bg-rose-700 px-3 py-2 text-sm font-semibold text-white" @click="copyActivationCode(reissuedActivationCode)">{{ activationCodeCopied ? 'Tersalin' : 'Salin kode' }}</button>
         </aside>
 
         <form v-if="showForm" class="mt-5 grid gap-4 rounded-xl border border-line bg-white p-5 shadow-sm sm:grid-cols-2" @submit.prevent="submit">
-            <label class="text-sm font-medium sm:col-span-2">Toko<select v-model.number="form.store_id" class="mt-1 block w-full rounded-lg border border-line px-3 py-2 font-normal outline-none focus:border-brand-500" required><option disabled value="">Pilih toko</option><option v-for="store in stores" :key="store.id" :value="store.id" :disabled="!store.is_active || store.is_expired">{{ store.name }} · #{{ store.id }}{{ store.is_active && !store.is_expired ? '' : ' (nonaktif)' }}</option></select></label>
+            <label class="text-sm font-medium sm:col-span-2">Toko<select v-model.number="form.store_id" class="mt-1 block w-full rounded-lg border border-line px-3 py-2 font-normal outline-none focus:border-brand-500" required><option disabled value="">Pilih toko</option><option v-for="store in stores" :key="store.id" :value="store.id" :disabled="!canIssueNfcCardForStore(store)">{{ store.store_code }} · {{ store.name }}{{ nfcStoreAvailabilityLabel(store) }}</option></select><span v-if="selectedStoreExpiryNotice" class="mt-1 block text-xs text-amber-700">{{ selectedStoreExpiryNotice }}</span></label>
             <div class="sm:col-span-2">
                 <div class="flex items-center justify-between gap-2">
                     <label class="text-sm font-medium">UID chip</label>
@@ -144,8 +164,9 @@
 </template>
 
 <script setup>
-import { onMounted, onUnmounted, reactive, ref, watch } from 'vue';
-import { archiveNfcCard, createNfcCard, errorMessage, getNfcCard, getNfcCardQr, getNfcCardUrl, listNfcCards, listStores, permanentlyDeleteNfcCard, updateNfcCard, updateNfcCardStatus } from '../api';
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
+import { archiveNfcCard, createNfcCard, errorMessage, getNfcCard, getNfcCardQr, getNfcCardUrl, listNfcCards, listStores, permanentlyDeleteNfcCard, reissueNfcActivationCode, updateNfcCard, updateNfcCardStatus } from '../api';
+import { canIssueNfcCardForStore, nfcStoreAvailabilityLabel } from '../nfcStoreAvailability';
 
 const loading = ref(true);
 const saving = ref(false);
@@ -161,6 +182,11 @@ const busyId = ref(null);
 const oneTimeUrl = ref('');
 const oneTimeCard = ref(null);
 const oneTimeQrCode = ref('');
+const oneTimeActivationCode = ref('');
+const oneTimeActivationExpiresAt = ref(null);
+const reissuedActivationCode = ref('');
+const activationCodeCopied = ref(false);
+const reissuingActivationCode = ref(false);
 const retrievedUrl = ref('');
 const retrievedQrCode = ref('');
 const retrievedCopied = ref(false);
@@ -171,6 +197,10 @@ const generatingQr = ref(false);
 const qrStatus = ref('');
 const editForm = reactive({ label: '', type: 'table' });
 const form = reactive({ store_id: '', card_uid: '', label: '', type: 'table' });
+const selectedStoreExpiryNotice = computed(() => {
+    const store = stores.value.find((item) => Number(item.id) === Number(form.store_id));
+    return store?.is_expired ? 'Expiry tanggal hanya untuk peringatan dan reporting; Store aktif tetap dapat menerima kartu NFC.' : '';
+});
 
 // Web NFC scanning state
 const isNfcSupported = ref(typeof window !== 'undefined' && 'NDEFReader' in window);
@@ -300,6 +330,8 @@ async function executeOneTapIssueAndWrite(cardUid) {
         const storePublicUrl = new URL(`/t/${created.public_token}`, window.location.origin).toString();
         oneTimeUrl.value = storePublicUrl;
         oneTimeCard.value = created;
+        oneTimeActivationCode.value = created.activation_code ?? '';
+        oneTimeActivationExpiresAt.value = created.activation_code_expires_at ?? null;
 
         nfcScanStatus.value = `Menulis URL toko (${storePublicUrl}) ke chip NFC... Tetap tempelkan chip!`;
 
@@ -384,6 +416,8 @@ async function submit() {
     oneTimeUrl.value = '';
     oneTimeCard.value = null;
     oneTimeQrCode.value = '';
+    oneTimeActivationCode.value = '';
+    oneTimeActivationExpiresAt.value = null;
     qrStatus.value = '';
     copied.value = false;
     try {
@@ -391,12 +425,41 @@ async function submit() {
         if (!/^[A-Za-z0-9]{40}$/.test(created?.public_token ?? '')) throw new Error('Token kartu tidak diterima. Hubungi administrator sebelum meninggalkan halaman.');
         oneTimeUrl.value = new URL(`/t/${created.public_token}`, window.location.origin).toString();
         oneTimeCard.value = created;
+        oneTimeActivationCode.value = created.activation_code ?? '';
+        oneTimeActivationExpiresAt.value = created.activation_code_expires_at ?? null;
         form.card_uid = '';
         form.label = '';
         showForm.value = false;
         await loadCards();
     } catch (failure) { formError.value = errorMessage(failure); }
     finally { saving.value = false; }
+}
+
+async function issueActivationCode(card) {
+    if (!card?.id || reissuingActivationCode.value) return;
+    reissuingActivationCode.value = true;
+    error.value = '';
+    reissuedActivationCode.value = '';
+    try {
+        const result = await reissueNfcActivationCode(card.id);
+        reissuedActivationCode.value = result.activation_code;
+        oneTimeActivationExpiresAt.value = result.expires_at ?? null;
+        activationCodeCopied.value = false;
+    } catch (failure) {
+        error.value = errorMessage(failure);
+    } finally {
+        reissuingActivationCode.value = false;
+    }
+}
+
+async function copyActivationCode(value = oneTimeActivationCode.value) {
+    try {
+        await navigator.clipboard.writeText(value);
+        activationCodeCopied.value = true;
+        window.setTimeout(() => { activationCodeCopied.value = false; }, 2500);
+    } catch {
+        error.value = 'Clipboard tidak tersedia. Salin kode dari kotak secara manual.';
+    }
 }
 
 async function generateQr(cardId) {

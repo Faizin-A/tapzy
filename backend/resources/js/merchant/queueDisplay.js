@@ -25,7 +25,7 @@ const ACTIONS = {
         { key: 'call', label: 'Panggil kembali', tone: 'neutral' },
     ],
     called: [
-        { key: 'complete', label: 'Selesai', tone: 'primary' },
+        { key: 'start', label: 'Mulai dilayani', tone: 'primary' },
         { key: 'skip', label: 'Lewati', tone: 'neutral' },
         { key: 'cancel', label: 'Batal', tone: 'danger' },
     ],
@@ -61,6 +61,10 @@ export function queueStatusClass(status) {
 
 export function queueActions(status) {
     return ACTIONS[status] ?? [];
+}
+
+export function orderPaymentStatusLabel(status) {
+    return status === 'paid' ? 'SUDAH BAYAR' : 'BELUM BAYAR';
 }
 
 export function queueActionClass(tone) {

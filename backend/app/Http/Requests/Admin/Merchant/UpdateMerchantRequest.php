@@ -15,8 +15,12 @@ class UpdateMerchantRequest extends FormRequest
                 $this->merge([$key => trim($this->input($key))]);
             }
         }
-        if (is_string($this->input('username'))) $this->merge(['username' => strtolower($this->input('username'))]);
-        if (is_string($this->input('email'))) $this->merge(['email' => strtolower($this->input('email'))]);
+        if (is_string($this->input('username'))) {
+            $this->merge(['username' => strtolower($this->input('username'))]);
+        }
+        if (is_string($this->input('email'))) {
+            $this->merge(['email' => strtolower($this->input('email'))]);
+        }
     }
 
     public function authorize(): bool
@@ -37,6 +41,9 @@ class UpdateMerchantRequest extends FormRequest
             'role' => ['prohibited'],
             'password' => ['prohibited'],
             'deleted_at' => ['prohibited'],
+            'activation_status' => ['prohibited'],
+            'activated_at' => ['prohibited'],
+            'activation_expires_at' => ['prohibited'],
         ];
     }
 }

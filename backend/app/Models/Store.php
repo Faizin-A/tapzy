@@ -7,10 +7,14 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 #[Fillable([
     'name',
+    'store_code',
     'slug',
     'description',
     'phone',
@@ -26,6 +30,39 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 class Store extends Model
 {
     use SoftDeletes;
+
+    protected static function booted(): void
+    {
+        static::creating(function (Store $store): void {
+            if (! Schema::hasColumn($store->getTable(), 'store_code')
+                || is_string($store->store_code) && $store->store_code !== '') {
+                return;
+            }
+
+            if (DB::getDriverName() === 'mysql') {
+                $updated = DB::table('store_code_sequences')
+                    ->where('id', 1)
+                    ->update(['next_code' => DB::raw('LAST_INSERT_ID(next_code + 1)')]);
+
+                if ($updated !== 1) {
+                    throw new \RuntimeException('Store code sequence is not initialized.');
+                }
+
+                $nextCode = (int) DB::selectOne('SELECT LAST_INSERT_ID() AS next_code')->next_code;
+                $store->store_code = sprintf('TAPZY-%03d', $nextCode - 1);
+
+                return;
+            }
+
+            $sequence = DB::table('store_code_sequences')->where('id', 1)->lockForUpdate()->first();
+            if ($sequence === null) {
+                throw new \RuntimeException('Store code sequence is not initialized.');
+            }
+
+            $store->store_code = sprintf('TAPZY-%03d', $sequence->next_code);
+            DB::table('store_code_sequences')->where('id', 1)->update(['next_code' => $sequence->next_code + 1]);
+        });
+    }
 
     protected function casts(): array
     {
@@ -81,11 +118,14 @@ class Store extends Model
     }
 
     /**
-     * Determine whether the store can be used by merchants.
+     * Determine whether the store is active and available.
+     *
+     * The store expiry is an administrative warning signal. Subscription
+     * capability is checked separately by SubscriptionService.
      */
     public function isOperational(): bool
     {
-        return ! $this->trashed() && $this->is_active && ! $this->isExpired();
+        return ! $this->trashed() && $this->is_active;
     }
 
     /**
@@ -108,6 +148,36 @@ class Store extends Model
     public function users(): HasMany
     {
         return $this->hasMany(User::class);
+    }
+
+    /**
+     * Get the primary merchant account for the store.
+     *
+     * @return HasOne<User, $this>
+     */
+    public function primaryMerchant(): HasOne
+    {
+        return $this->hasOne(User::class)->where('role', 'merchant')->where('is_primary', true);
+    }
+
+    /**
+     * Get the current subscription for the store.
+     *
+     * @return HasOne<StoreSubscription, $this>
+     */
+    public function currentSubscription(): HasOne
+    {
+        return $this->hasOne(StoreSubscription::class)->where('is_current', true);
+    }
+
+    /**
+     * Get all subscription records for the store.
+     *
+     * @return HasMany<StoreSubscription, $this>
+     */
+    public function subscriptions(): HasMany
+    {
+        return $this->hasMany(StoreSubscription::class);
     }
 
     /**

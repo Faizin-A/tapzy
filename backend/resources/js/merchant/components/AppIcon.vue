@@ -55,6 +55,8 @@ const iconPaths = {
     receipt: ['M6 3h12v18l-3-2-3 2-3-2-3 2V3Z', 'M9 8h6', 'M9 12h6', 'M9 16h4'],
     users: ['M17 21a5 5 0 0 0-10 0', 'M12 13a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z', 'M21 21a4 4 0 0 0-4-4', 'M3 21a4 4 0 0 1 4-4'],
     grid: ['M4 4h6v6H4z', 'M14 4h6v6h-6z', 'M4 14h6v6H4z', 'M14 14h6v6h-6z'],
+    'volume-on': ['M11 5 6 9H2v6h4l5 4V5Z', 'M15.54 8.46a5 5 0 0 1 0 7.07', 'M19.07 4.93a10 10 0 0 1 0 14.14'],
+    'volume-off': ['M11 5 6 9H2v6h4l5 4V5Z', 'm22 9-6 6', 'm16 9 6 6'],
 };
 
 const paths = computed(() => iconPaths[props.name] ?? iconPaths.info);

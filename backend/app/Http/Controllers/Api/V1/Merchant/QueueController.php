@@ -3,19 +3,23 @@
 namespace App\Http\Controllers\Api\V1\Merchant;
 
 use App\Http\Controllers\Controller;
-use App\Http\Requests\Merchant\Queue\IndexQueueRequest;
 use App\Http\Requests\Merchant\Queue\CreateManualQueueRequest;
+use App\Http\Requests\Merchant\Queue\IndexQueueRequest;
 use App\Http\Requests\Merchant\Queue\QueueOperationRequest;
+use App\Http\Requests\Merchant\Queue\UpdateQueueOrderPaymentRequest;
 use App\Http\Resources\MerchantQueueResource;
 use App\Models\Queue;
 use App\Models\Store;
 use App\Models\User;
-use App\Services\Merchant\QueueManagementService;
 use App\Services\Merchant\ManualQueueCreationService;
+use App\Services\Merchant\QueueAnnouncementAudioService;
+use App\Services\Merchant\QueueManagementService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
-use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Gate;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+use Throwable;
 
 class QueueController extends Controller
 {
@@ -26,6 +30,7 @@ class QueueController extends Controller
         $queue = $service->create($this->store($request), $request->validated(), $request->idempotencyKey());
         /** @var JsonResponse $response */
         $response = MerchantQueueResource::make($queue)->response()->setStatusCode(201);
+
         return $response;
     }
 
@@ -81,6 +86,39 @@ class QueueController extends Controller
         Gate::forUser($this->actor($request))->authorize('update', $queue);
 
         return MerchantQueueResource::make($this->service->complete($this->store($request), $queue));
+    }
+
+    public function updateOrderPayment(UpdateQueueOrderPaymentRequest $request, Queue $queue): MerchantQueueResource
+    {
+        Gate::forUser($this->actor($request))->authorize('update', $queue);
+
+        return MerchantQueueResource::make($this->service->updateOrderPaymentStatus(
+            $this->store($request),
+            $queue,
+            $request->validated('payment_status'),
+            $this->actor($request),
+            $request->ip(),
+            $request->userAgent(),
+        ));
+    }
+
+    public function announcementAudio(
+        Request $request,
+        Queue $queue,
+        QueueAnnouncementAudioService $audioService,
+    ): StreamedResponse|JsonResponse {
+        Gate::forUser($this->actor($request))->authorize('view', $queue);
+
+        $resolvedQueue = $this->service->find($this->store($request), $queue);
+
+        try {
+            return $audioService->audioResponse($resolvedQueue);
+        } catch (Throwable) {
+            return response()->json([
+                'message' => 'Audio pengumuman antrean sedang tidak tersedia.',
+            ], 503);
+        }
+
     }
 
     private function store(Request $request): Store

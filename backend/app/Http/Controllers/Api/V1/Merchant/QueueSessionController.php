@@ -8,9 +8,9 @@ use App\Http\Resources\MerchantQueueSessionResource;
 use App\Models\Store;
 use App\Models\User;
 use App\Services\Merchant\QueueSessionManagementService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
-use Illuminate\Http\JsonResponse;
 
 class QueueSessionController extends Controller
 {

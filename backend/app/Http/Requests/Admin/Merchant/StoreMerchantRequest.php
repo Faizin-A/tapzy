@@ -37,6 +37,10 @@ class StoreMerchantRequest extends FormRequest
             'password' => ['required', 'string', 'min:12', 'confirmed'],
             'store_id' => ['required', 'integer', Rule::exists('stores', 'id')->whereNull('deleted_at')],
             'is_primary' => ['sometimes', 'boolean'],
+            'role' => ['prohibited'],
+            'activation_status' => ['prohibited'],
+            'activated_at' => ['prohibited'],
+            'activation_expires_at' => ['prohibited'],
         ];
     }
 }

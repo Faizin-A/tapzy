@@ -454,6 +454,7 @@ class TenantSecurityTest extends TestCase
         Schema::create('stores', function (Blueprint $table): void {
             $table->id();
             $table->string('name', 150);
+            $table->string('store_code', 20)->unique();
             $table->string('slug', 150)->unique();
             $table->boolean('is_active')->default(true);
             $table->dateTime('expires_at');
@@ -464,10 +465,12 @@ class TenantSecurityTest extends TestCase
         Schema::create('users', function (Blueprint $table): void {
             $table->id();
             $table->string('name', 150);
+            $table->string('username', 50)->nullable();
             $table->string('email')->unique();
             $table->string('password');
             $table->rememberToken();
             $table->string('role');
+            $table->string('activation_status')->default('active');
             $table->unsignedBigInteger('store_id')->nullable();
             $table->unsignedBigInteger('session_generation')->default(1);
             $table->timestamps();
@@ -490,7 +493,7 @@ class TenantSecurityTest extends TestCase
             $table->unsignedBigInteger('store_id');
             $table->string('card_uid', 100);
             $table->char('public_token_hash', 64);
-                $table->text('public_token_encrypted')->nullable();
+            $table->text('public_token_encrypted')->nullable();
             $table->string('label', 100);
             $table->string('type')->default('table');
             $table->boolean('is_active')->default(true);
@@ -699,8 +702,10 @@ class TenantSecurityTest extends TestCase
     {
         $this->withSpaOrigin()->postJson('/api/v1/auth/logout');
 
-        $this->withSpaOrigin()->postJson('/api/v1/auth/login', [
-            'email' => $user->email,
+        $credentials = $user->role === 'merchant'
+            ? ['store_code' => $user->store->store_code, 'username' => $user->username]
+            : ['email' => $user->email];
+        $this->withSpaOrigin()->postJson('/api/v1/auth/login', $credentials + [
             'password' => 'correct-password',
         ])->assertOk();
 
@@ -719,6 +724,7 @@ class TenantSecurityTest extends TestCase
     {
         return Store::create([
             'name' => $name,
+            'store_code' => 'TAPZY-'.strtoupper(bin2hex(random_bytes(3))),
             'slug' => 'store-'.bin2hex(random_bytes(6)),
             'is_active' => true,
             'expires_at' => now()->addYear(),
@@ -730,10 +736,12 @@ class TenantSecurityTest extends TestCase
         $user = new User([
             'name' => 'Merchant',
             'email' => $email,
+            'username' => str_replace('.', '-', strstr($email, '@', true)),
             'password' => 'correct-password',
         ]);
         $user->role = 'merchant';
         $user->store_id = $store->getKey();
+        $user->activation_status = 'active';
         $user->save();
 
         return $user;

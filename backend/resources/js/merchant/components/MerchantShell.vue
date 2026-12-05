@@ -5,8 +5,8 @@
         </template>
         <template v-else>
             <MerchantHeader @open-session="sessionOpen = true" />
-            <main class="mx-auto w-full max-w-5xl px-4 pb-32 pt-4 sm:px-6 sm:pt-5">
-                <p v-if="context.state.error && !context.state.loaded" role="alert" class="mb-4 rounded-2xl border border-brand-200 bg-brand-50 p-3 text-sm text-brand-700">
+            <main class="mx-auto w-full max-w-7xl px-4 pb-32 pt-4 sm:px-6 sm:pt-6">
+                <p v-if="context.state.error && !context.state.loaded" role="alert" class="mb-4 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">
                     {{ context.state.error }}
                     <button type="button" class="ml-1 font-bold underline" @click="context.refresh()">Coba lagi</button>
                 </p>

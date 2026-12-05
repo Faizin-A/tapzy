@@ -14,6 +14,7 @@ class StoreResource extends JsonResource
     {
         return [
             'id' => $this->id,
+            'store_code' => $this->store_code,
             'name' => $this->name,
             'slug' => $this->slug,
             'description' => $this->description,
@@ -27,6 +28,29 @@ class StoreResource extends JsonResource
             'expires_at' => $this->expires_at?->toIso8601String(),
             'is_expired' => $this->isExpired(),
             'is_expiring_soon' => $this->isExpiringSoon(),
+            'primary_merchant_activation_status' => $this->whenLoaded(
+                'primaryMerchant',
+                fn (): ?string => $this->primaryMerchant?->activation_status,
+            ),
+            'subscription' => $this->whenLoaded('currentSubscription', function (): ?array {
+                $subscription = $this->currentSubscription;
+
+                if ($subscription === null) {
+                    return null;
+                }
+
+                return [
+                    'id' => $subscription->id,
+                    'status' => $subscription->status,
+                    'plan' => $subscription->plan?->only(['id', 'code', 'name']),
+                    'trial_ends_at' => $subscription->trial_ends_at?->toIso8601String(),
+                    'current_period_start' => $subscription->current_period_start?->toIso8601String(),
+                    'current_period_end' => $subscription->current_period_end?->toIso8601String(),
+                    'cancelled_at' => $subscription->cancelled_at?->toIso8601String(),
+                    'suspended_at' => $subscription->suspended_at?->toIso8601String(),
+                    'is_operational' => $subscription->isActive() && $this->is_active && ! $this->trashed(),
+                ];
+            }),
             'has_primary_merchant' => $this->when(
                 array_key_exists('has_primary_merchant', $this->resource->getAttributes()),
                 (bool) $this->resource->getAttribute('has_primary_merchant'),

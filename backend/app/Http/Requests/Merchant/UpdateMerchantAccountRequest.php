@@ -6,18 +6,24 @@ use App\Models\User;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\ValidationException;
 use Illuminate\Validation\Rules\Password;
+use Illuminate\Validation\ValidationException;
 
 class UpdateMerchantAccountRequest extends FormRequest
 {
     protected function prepareForValidation(): void
     {
         foreach (['name', 'username', 'email'] as $key) {
-            if (is_string($this->input($key))) $this->merge([$key => trim($this->input($key))]);
+            if (is_string($this->input($key))) {
+                $this->merge([$key => trim($this->input($key))]);
+            }
         }
-        if (is_string($this->input('username'))) $this->merge(['username' => strtolower($this->input('username'))]);
-        if (is_string($this->input('email'))) $this->merge(['email' => strtolower($this->input('email'))]);
+        if (is_string($this->input('username'))) {
+            $this->merge(['username' => strtolower($this->input('username'))]);
+        }
+        if (is_string($this->input('email'))) {
+            $this->merge(['email' => strtolower($this->input('email'))]);
+        }
     }
 
     public function authorize(): bool
@@ -35,6 +41,7 @@ class UpdateMerchantAccountRequest extends FormRequest
     public function rules(): array
     {
         $userId = (int) $this->user()->getKey();
+
         return [
             'name' => ['sometimes', 'required', 'string', 'max:150'],
             'username' => ['sometimes', 'required', 'string', 'min:3', 'max:50', 'regex:/^[a-z0-9][a-z0-9._-]*$/', Rule::unique('users', 'username')->ignore($userId)],
@@ -45,6 +52,9 @@ class UpdateMerchantAccountRequest extends FormRequest
             'role' => ['prohibited'],
             'store_id' => ['prohibited'],
             'is_primary' => ['prohibited'],
+            'activation_status' => ['prohibited'],
+            'activated_at' => ['prohibited'],
+            'activation_expires_at' => ['prohibited'],
         ];
     }
 }

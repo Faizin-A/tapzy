@@ -18,6 +18,7 @@ class PublicStoreResource extends JsonResource
     {
         return [
             'name' => (string) $this->name,
+            'store_code' => (string) $this->store_code,
             'description' => $this->description,
             'phone' => $this->phone,
             'address' => $this->address,
@@ -25,6 +26,8 @@ class PublicStoreResource extends JsonResource
             'avg_service_time' => (int) $this->avg_service_time,
             'queue_prefix' => (string) $this->queue_prefix,
             'ordering_mode' => (string) $this->ordering_mode,
+            'card_active' => (bool) ($this->card_active ?? false),
+            'merchant_activation_available' => (bool) ($this->merchant_activation_available ?? false),
         ];
     }
 }

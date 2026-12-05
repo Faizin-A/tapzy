@@ -38,12 +38,17 @@ class UserStoreModelTest extends TestCase
         Schema::create('users', function (Blueprint $table) {
             $table->id();
             $table->string('name', 150);
+            $table->string('username', 50)->nullable();
             $table->string('email')->unique();
             $table->timestamp('email_verified_at')->nullable();
             $table->string('password');
             $table->rememberToken();
             $table->string('role');
             $table->foreignId('store_id')->nullable()->constrained()->restrictOnDelete();
+            $table->boolean('is_primary')->default(false);
+            $table->string('activation_status', 32)->default('active');
+            $table->timestamp('activated_at')->nullable();
+            $table->timestamp('activation_expires_at')->nullable();
             $table->timestamps();
             $table->softDeletes();
             $table->unsignedBigInteger('session_generation')->default(1);
@@ -151,18 +156,146 @@ class UserStoreModelTest extends TestCase
         $user = new User([
             'name' => 'Request user',
             'email' => 'request@example.test',
-            'role' => 'super_admin',
+            'role' => 'merchant',
             'store_id' => $store->id,
+            'is_primary' => true,
+            'activation_status' => 'pending_activation',
+            'activated_at' => now(),
+            'activation_expires_at' => now()->addDay(),
         ]);
 
         $this->assertNull($user->role);
         $this->assertNull($user->store_id);
+        $this->assertNull($user->is_primary);
+        $this->assertNull($user->activation_status);
+        $this->assertNull($user->activated_at);
+        $this->assertNull($user->activation_expires_at);
 
-        $merchant = $this->createUser('merchant', $store->id);
-        $merchant->fill(['role' => 'super_admin', 'store_id' => null]);
+        $merchant = $this->createUser('merchant', $store->id)->fresh();
+        $sensitive = [
+            'role' => 'super_admin',
+            'store_id' => null,
+            'is_primary' => true,
+            'activation_status' => 'pending_activation',
+            'activated_at' => now(),
+            'activation_expires_at' => now()->addDay(),
+        ];
+        $merchant->fill($sensitive);
 
         $this->assertSame('merchant', $merchant->role);
         $this->assertSame($store->id, $merchant->store_id);
+        $this->assertFalse($merchant->is_primary);
+        $this->assertSame('active', $merchant->activation_status);
+        $this->assertNull($merchant->activated_at);
+        $this->assertNull($merchant->activation_expires_at);
+
+        $merchant->update($sensitive);
+        $this->assertSame('merchant', $merchant->fresh()->role);
+        $this->assertSame($store->id, $merchant->fresh()->store_id);
+        $this->assertFalse($merchant->fresh()->is_primary);
+        $this->assertSame('active', $merchant->fresh()->activation_status);
+    }
+
+    public function test_safe_profile_attributes_remain_mass_assignable_and_password_is_hashed(): void
+    {
+        $user = new User([
+            'name' => 'Safe profile',
+            'email' => 'safe-profile@example.test',
+            'password' => 'plaintext-password',
+        ]);
+        $user->role = 'super_admin';
+        $user->store_id = null;
+        $user->save();
+
+        $this->assertSame('Safe profile', $user->name);
+        $this->assertSame('safe-profile@example.test', $user->email);
+        $this->assertTrue(Hash::check('plaintext-password', $user->fresh()->password));
+    }
+
+    public function test_user_builder_rejects_bulk_updates_to_privileged_and_activation_fields(): void
+    {
+        $store = $this->createStore();
+        $otherStore = Store::create([
+            'name' => 'Other store',
+            'slug' => 'other-store',
+            'expires_at' => now()->addYear(),
+        ]);
+        $merchant = $this->createUser('merchant', $store->id);
+        $original = $merchant->fresh();
+        $sensitiveUpdates = [
+            'role' => 'super_admin',
+            'store_id' => $otherStore->id,
+            'is_primary' => true,
+            'activation_status' => 'pending_activation',
+            'activated_at' => now(),
+            'activation_expires_at' => now()->addDay(),
+        ];
+
+        foreach ($sensitiveUpdates as $field => $value) {
+            try {
+                User::query()->whereKey($merchant->id)->update([$field => $value]);
+                $this->fail("Bulk update of {$field} must be rejected.");
+            } catch (LogicException $exception) {
+                $this->assertStringContainsString('privilege and tenant', $exception->getMessage());
+            }
+
+            $this->assertDatabaseHas('users', [
+                'id' => $merchant->id,
+                'role' => 'merchant',
+                'store_id' => $store->id,
+                'is_primary' => $original->is_primary,
+                'activation_status' => $original->activation_status,
+            ]);
+        }
+
+        try {
+            User::query()->whereKey($merchant->id)->update(['users.store_id' => $otherStore->id]);
+            $this->fail('Qualified tenant columns must also be rejected.');
+        } catch (LogicException $exception) {
+            $this->assertStringContainsString('privilege and tenant', $exception->getMessage());
+        }
+    }
+
+    public function test_user_builder_still_allows_bulk_updates_to_safe_profile_fields(): void
+    {
+        $merchant = $this->createUser('merchant', $this->createStore()->id);
+
+        $updated = User::query()->whereKey($merchant->id)->update(['name' => 'Updated safely']);
+
+        $this->assertSame(1, $updated);
+        $this->assertSame('Updated safely', $merchant->fresh()->name);
+    }
+
+    public function test_user_builder_rejects_upsert_that_would_change_sensitive_fields(): void
+    {
+        $store = $this->createStore();
+        $otherStore = Store::create([
+            'name' => 'Upsert other store',
+            'slug' => 'upsert-other-store',
+            'expires_at' => now()->addYear(),
+        ]);
+        $merchant = $this->createUser('merchant', $store->id);
+
+        try {
+            User::query()->upsert([
+                [
+                    'id' => $merchant->id,
+                    'name' => 'Attempted upsert',
+                    'role' => 'super_admin',
+                    'store_id' => $otherStore->id,
+                ],
+            ], ['id'], ['name', 'role', 'store_id']);
+            $this->fail('Upsert must reject sensitive user attributes.');
+        } catch (LogicException $exception) {
+            $this->assertStringContainsString('privilege and tenant', $exception->getMessage());
+        }
+
+        $this->assertDatabaseHas('users', [
+            'id' => $merchant->id,
+            'name' => $merchant->name,
+            'role' => 'merchant',
+            'store_id' => $store->id,
+        ]);
     }
 
     public function test_session_generation_is_not_mass_assignable(): void
@@ -227,11 +360,21 @@ class UserStoreModelTest extends TestCase
         $superAdmin = User::factory()->superAdmin()->create();
         $store = $this->createStore();
         $merchant = User::factory()->merchant($store)->create();
+        $protectedFactoryUser = User::factory()->superAdmin()->create([
+            'role' => 'merchant',
+            'store_id' => $store->id,
+            'is_primary' => true,
+            'activation_status' => 'pending_activation',
+        ]);
 
         $this->assertSame('super_admin', $superAdmin->role);
         $this->assertNull($superAdmin->store_id);
         $this->assertSame('merchant', $merchant->role);
         $this->assertSame($store->id, $merchant->store_id);
+        $this->assertSame('super_admin', $protectedFactoryUser->role);
+        $this->assertNull($protectedFactoryUser->store_id);
+        $this->assertFalse($protectedFactoryUser->is_primary);
+        $this->assertSame('active', $protectedFactoryUser->activation_status);
     }
 
     public function test_database_seeder_creates_one_super_admin_with_model_events_enabled(): void

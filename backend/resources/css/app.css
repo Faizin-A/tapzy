@@ -10,21 +10,21 @@
     --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
         'Segoe UI Symbol', 'Noto Color Emoji';
 
-    --color-brand-50: #EAF3FF;
-    --color-brand-100: #DCEBFF;
-    --color-brand-200: #BFD9FF;
-    --color-brand-500: #1769F5;
-    --color-brand-600: #1769F5;
-    --color-brand-700: #0F5FE0;
-    --color-brand-800: #102344;
+    --color-brand-50: #EFF6FF;
+    --color-brand-100: #DBEAFE;
+    --color-brand-200: #BFDBFE;
+    --color-brand-500: #2563EB;
+    --color-brand-600: #2563EB;
+    --color-brand-700: #1D4ED8;
+    --color-brand-800: #1E40AF;
 
-    --color-cyan-50: #E8FBFF;
-    --color-cyan-100: #D0F5FC;
-    --color-cyan-200: #A5EAF6;
-    --color-cyan-500: #16C5E8;
-    --color-cyan-600: #0FB0D1;
-    --color-cyan-700: #0A8FAF;
-    --color-cyan-800: #086F88;
+    --color-cyan-50: #EFF6FF;
+    --color-cyan-100: #DBEAFE;
+    --color-cyan-200: #BFDBFE;
+    --color-cyan-500: #2563EB;
+    --color-cyan-600: #2563EB;
+    --color-cyan-700: #1D4ED8;
+    --color-cyan-800: #1E40AF;
 
     --color-warning-50: #FFF7ED;
     --color-warning-100: #FFEDD5;
@@ -34,18 +34,18 @@
     --color-warning-700: #9A3412;
     --color-warning-800: #7C2D12;
 
-    --color-accent-50: #E8FBFF;
-    --color-accent-100: #D0F5FC;
-    --color-accent-300: #7DD3FC;
-    --color-accent-400: #16C5E8;
-    --color-accent-500: #0FB0D1;
+    --color-accent-50: #EFF6FF;
+    --color-accent-100: #DBEAFE;
+    --color-accent-300: #93C5FD;
+    --color-accent-400: #3B82F6;
+    --color-accent-500: #2563EB;
 
-    --color-info-50: #EAF3FF;
-    --color-info-100: #DCEBFF;
-    --color-info-200: #BFD9FF;
-    --color-info-500: #1769F5;
-    --color-info-600: #1769F5;
-    --color-info-700: #102344;
+    --color-info-50: #EFF6FF;
+    --color-info-100: #DBEAFE;
+    --color-info-200: #BFDBFE;
+    --color-info-500: #2563EB;
+    --color-info-600: #2563EB;
+    --color-info-700: #1E40AF;
 
     --color-success-50: #ECFDF5;
     --color-success-100: #D1FAE5;
@@ -62,13 +62,13 @@
     --color-rose-700: #B02A37;
     --color-rose-800: #842029;
 
-    --color-ink: #102344;
-    --color-muted: #52647D;
-    --color-canvas: #F4F8FD;
-    --color-line: #D7E7FF;
+    --color-ink: #25272A;
+    --color-muted: #62676D;
+    --color-canvas: #F6F6F3;
+    --color-line: #E4E3DD;
 
-    --shadow-card: 0 1px 2px rgb(28 25 23 / 0.04), 0 8px 24px rgb(28 25 23 / 0.04);
-    --shadow-float: 0 12px 32px rgb(28 25 23 / 0.14);
+    --shadow-card: 0 1px 2px rgb(31 35 40 / 0.04), 0 6px 18px rgb(31 35 40 / 0.035);
+    --shadow-float: 0 10px 28px rgb(31 35 40 / 0.12);
 }
 
 @layer base {
@@ -104,14 +104,14 @@
 @layer components {
     .merchant-card {
         border: 1px solid var(--color-line);
-        border-radius: 1.25rem;
+        border-radius: 1rem;
         background-color: #fff;
         box-shadow: var(--shadow-card);
     }
 
     .merchant-label {
         display: block;
-        color: #44403c;
+        color: var(--color-ink);
         font-size: 0.8125rem;
         font-weight: 600;
         line-height: 1.25rem;
@@ -121,8 +121,8 @@
         margin-top: 0.375rem;
         display: block;
         width: 100%;
-        border: 1px solid #d6d3d1;
-        border-radius: 0.875rem;
+        border: 1px solid var(--color-line);
+        border-radius: 0.625rem;
         background-color: #fff;
         padding: 0.75rem 0.875rem;
         color: var(--color-ink);
@@ -132,7 +132,7 @@
     }
 
     .merchant-input::placeholder {
-        color: #a8a29e;
+        color: #73777c;
     }
 
     .merchant-input:focus {
@@ -150,14 +150,14 @@
         align-items: center;
         justify-content: center;
         gap: 0.5rem;
-        border-radius: 0.875rem;
+        border-radius: 0.625rem;
         background-color: var(--color-brand-600);
-        padding: 0.8125rem 1rem;
+        padding: 0.75rem 1rem;
         color: #fff;
         font-size: 0.875rem;
-        font-weight: 700;
+        font-weight: 600;
         line-height: 1.25rem;
-        box-shadow: 0 4px 12px rgb(220 38 38 / 0.18);
+        box-shadow: 0 1px 2px rgb(31 35 40 / 0.08);
         transition: background-color 150ms ease, transform 150ms ease;
     }
 
@@ -179,13 +179,13 @@
         align-items: center;
         justify-content: center;
         gap: 0.5rem;
-        border: 1px solid #d6d3d1;
-        border-radius: 0.875rem;
+        border: 1px solid var(--color-line);
+        border-radius: 0.625rem;
         background-color: #fff;
         padding: 0.75rem 1rem;
-        color: #44403c;
+        color: var(--color-ink);
         font-size: 0.875rem;
-        font-weight: 600;
+        font-weight: 500;
         line-height: 1.25rem;
         transition: background-color 150ms ease, border-color 150ms ease;
     }
@@ -202,17 +202,16 @@
 
     .merchant-page-title {
         font-size: 1.375rem;
-        font-weight: 800;
-        letter-spacing: -0.025em;
+        font-weight: 600;
+        letter-spacing: -0.01em;
         line-height: 1.75rem;
         color: var(--color-ink);
     }
 
     .merchant-eyebrow {
-        font-size: 0.6875rem;
-        font-weight: 700;
-        letter-spacing: 0.14em;
-        text-transform: uppercase;
+        font-size: 0.75rem;
+        font-weight: 500;
+        letter-spacing: 0;
         color: var(--color-muted);
     }
 

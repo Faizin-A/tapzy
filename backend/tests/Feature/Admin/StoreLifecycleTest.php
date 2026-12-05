@@ -27,13 +27,23 @@ class StoreLifecycleTest extends TestCase
         config(['session.driver' => 'array']);
         config(['sanctum.stateful' => ['localhost:3000']]);
 
-        foreach (['sessions', 'personal_access_tokens', 'audit_logs', 'users', 'stores'] as $table) {
+        foreach ([
+            'sessions', 'personal_access_tokens', 'audit_logs', 'users', 'stores',
+            'store_subscriptions', 'subscription_plans', 'store_code_sequences',
+        ] as $table) {
             Schema::dropIfExists($table);
         }
+
+        Schema::create('store_code_sequences', function (Blueprint $table): void {
+            $table->unsignedTinyInteger('id')->primary();
+            $table->unsignedBigInteger('next_code');
+        });
+        DB::table('store_code_sequences')->insert(['id' => 1, 'next_code' => 1]);
 
         Schema::create('stores', function (Blueprint $table): void {
             $table->id();
             $table->string('name', 150);
+            $table->string('store_code', 20)->unique();
             $table->string('slug', 150)->unique();
             $table->text('description')->nullable();
             $table->string('phone', 30)->nullable();
@@ -51,11 +61,16 @@ class StoreLifecycleTest extends TestCase
         Schema::create('users', function (Blueprint $table): void {
             $table->id();
             $table->string('name', 150);
-            $table->string('email')->unique();
+            $table->string('username', 50)->nullable();
+            $table->string('email')->nullable()->unique();
             $table->string('password');
             $table->rememberToken();
             $table->string('role');
             $table->unsignedBigInteger('store_id')->nullable();
+            $table->boolean('is_primary')->default(false);
+            $table->string('activation_status', 32)->default('active');
+            $table->timestamp('activated_at')->nullable();
+            $table->timestamp('activation_expires_at')->nullable();
             $table->unsignedBigInteger('session_generation')->default(1);
             $table->timestamps();
             $table->softDeletes();
@@ -73,6 +88,34 @@ class StoreLifecycleTest extends TestCase
             $table->string('ip_address', 45)->nullable();
             $table->text('user_agent')->nullable();
             $table->timestamp('created_at')->useCurrent();
+        });
+
+        Schema::create('subscription_plans', function (Blueprint $table): void {
+            $table->id();
+            $table->string('code')->unique();
+            $table->string('name');
+            $table->string('billing_period')->default('monthly');
+            $table->decimal('price_amount', 15, 2)->default(0);
+            $table->string('currency', 3)->default('IDR');
+            $table->boolean('is_active')->default(true);
+            $table->unsignedInteger('sort_order')->default(0);
+            $table->timestamps();
+        });
+
+        Schema::create('store_subscriptions', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('store_id');
+            $table->unsignedBigInteger('plan_id')->nullable();
+            $table->string('status', 32)->default('trialing');
+            $table->boolean('is_current')->nullable();
+            $table->timestamp('trial_ends_at')->nullable();
+            $table->timestamp('current_period_start')->nullable();
+            $table->timestamp('current_period_end')->nullable();
+            $table->timestamp('cancelled_at')->nullable();
+            $table->timestamp('suspended_at')->nullable();
+            $table->string('suspended_reason')->nullable();
+            $table->unsignedBigInteger('granted_by_user_id')->nullable();
+            $table->timestamps();
         });
 
         Schema::create('sessions', function (Blueprint $table): void {

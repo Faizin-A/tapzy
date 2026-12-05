@@ -48,6 +48,10 @@ class StoreSubscription extends Model
 
     public function isActive(): bool
     {
+        if ($this->status === 'cancelled') {
+            return $this->current_period_end !== null && $this->current_period_end->isFuture();
+        }
+
         return in_array($this->status, ['trialing', 'active'], true)
             && ($this->current_period_end === null || $this->current_period_end->isFuture());
     }

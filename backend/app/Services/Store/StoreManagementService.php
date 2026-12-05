@@ -10,6 +10,7 @@ use DateTimeInterface;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
@@ -23,6 +24,7 @@ class StoreManagementService
     private const CREATE_ATTEMPTS = 5;
 
     private const CREATE_FIELDS = [
+        'store_code',
         'name',
         'slug',
         'description',
@@ -62,6 +64,7 @@ class StoreManagementService
         ?string $userAgent = null,
     ): Store {
         $attributes = Arr::only($data, self::CREATE_FIELDS);
+        unset($attributes['store_code']);
         $requestedSlug = isset($attributes['slug']) && $attributes['slug'] !== ''
             ? (string) $attributes['slug']
             : null;
@@ -80,11 +83,38 @@ class StoreManagementService
                         ? $this->assertRequestedSlugAvailable($requestedSlug)
                         : $this->generateUniqueSlug((string) $attributes['name']);
 
+                    $sequence = DB::table('store_code_sequences')
+                        ->where('id', 1)
+                        ->lockForUpdate()
+                        ->first();
+
+                    if ($sequence === null) {
+                        throw new RuntimeException('Store code sequence is not initialized.');
+                    }
+
+                    $storeCode = sprintf('TAPZY-%03d', $sequence->next_code);
+                    DB::table('store_code_sequences')->where('id', 1)->update([
+                        'next_code' => $sequence->next_code + 1,
+                    ]);
+
                     $store = Store::create([
                         ...$attributes,
+                        'store_code' => $storeCode,
                         'slug' => $slug,
                     ]);
                     $store->refresh();
+
+                    $merchant = new User([
+                        'name' => 'Merchant '.$store->store_code,
+                        'username' => 'admin',
+                        'password' => Hash::make(Str::random(64)),
+                    ]);
+                    $merchant->role = 'merchant';
+                    $merchant->store_id = $store->id;
+                    $merchant->is_primary = true;
+                    $merchant->activation_status = 'pending_activation';
+                    $merchant->activation_expires_at = now()->addDays(90);
+                    $merchant->save();
 
                     $this->auditLogService->record(
                         AuditLogService::STORE_CREATED,

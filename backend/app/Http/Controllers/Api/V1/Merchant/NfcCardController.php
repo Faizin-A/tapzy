@@ -7,6 +7,7 @@ use App\Http\Requests\Merchant\NfcCard\IndexMerchantNfcCardRequest;
 use App\Http\Resources\MerchantNfcCardResource;
 use App\Models\NfcCard;
 use App\Models\User;
+use App\Services\NfcCard\NfcCardManagementService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -51,7 +52,7 @@ class NfcCardController extends Controller
     {
         Gate::forUser($this->actor($request))->authorize('view', $nfcCard);
 
-        $qrCode = app(\App\Services\NfcCard\NfcCardManagementService::class)->getQrCode($nfcCard);
+        $qrCode = app(NfcCardManagementService::class)->getQrCode($nfcCard);
 
         return response()->json([
             'success' => true,

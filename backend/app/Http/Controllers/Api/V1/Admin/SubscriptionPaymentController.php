@@ -19,6 +19,7 @@ class SubscriptionPaymentController extends Controller
         if ($request->filled('status')) {
             $query->where('status', $request->string('status'));
         }
+
         return $query->paginate((int) $request->input('per_page', 20));
     }
 
@@ -31,6 +32,7 @@ class SubscriptionPaymentController extends Controller
     {
         $actor = $request->user();
         $updated = $this->service->approvePayment($payment, $actor, $request->ip(), $request->userAgent());
+
         return response()->json(['success' => true, 'data' => $updated]);
     }
 
@@ -38,6 +40,7 @@ class SubscriptionPaymentController extends Controller
     {
         $actor = $request->user();
         $updated = $this->service->rejectPayment($payment, $request->validated('reason'), $actor, $request->ip(), $request->userAgent());
+
         return response()->json(['success' => true, 'data' => $updated]);
     }
 
@@ -47,6 +50,7 @@ class SubscriptionPaymentController extends Controller
         $disk = $payment->proof_disk ?: 'local';
         $path = storage_path('app/'.$payment->proof_path);
         abort_unless(is_file($path), 404);
+
         return response()->file($path, ['Content-Type' => mime_content_type($path) ?: 'application/octet-stream']);
     }
 }

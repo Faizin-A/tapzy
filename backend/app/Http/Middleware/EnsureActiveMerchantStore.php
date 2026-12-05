@@ -24,7 +24,6 @@ class EnsureActiveMerchantStore
         $store = Store::query()
             ->whereKey($user->store_id)
             ->where('is_active', true)
-            ->notExpired()
             ->first();
 
         if ($store === null) {
@@ -32,16 +31,6 @@ class EnsureActiveMerchantStore
         }
 
         $subscription = $this->subscriptions->currentSubscription($store);
-        if ($subscription !== null) {
-            if (in_array($subscription->status, ['suspended', 'cancelled'], true)) {
-                abort(403, 'Subscription toko tidak aktif.');
-            }
-
-            if ($subscription->status === 'expired' && ! in_array($request->method(), ['GET', 'HEAD', 'OPTIONS'], true)) {
-                abort(403, 'Subscription toko telah berakhir.');
-            }
-        }
-
         $request->attributes->set('active_merchant_store', $store);
         $request->attributes->set('merchant_subscription', $subscription);
 

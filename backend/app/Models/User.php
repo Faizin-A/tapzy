@@ -8,24 +8,26 @@ use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Attributes\UseEloquentBuilder;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
-use Illuminate\Validation\ValidationException;
-use Illuminate\Support\Str;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Laravel\Sanctum\HasApiTokens;
-use LogicException;
 
-#[Fillable(['name', 'username', 'email', 'password', 'is_primary'])]
+#[Fillable(['name', 'username', 'email', 'password'])]
 #[Hidden(['password', 'remember_token', 'session_generation'])]
 #[UseEloquentBuilder(UserBuilder::class)]
 class User extends Authenticatable
 {
     private bool $sessionLifecycleMutationAllowed = false;
+
+    private bool $modelUpdateInProgress = false;
 
     /** @use HasFactory<UserFactory> */
     use HasApiTokens, HasFactory, Notifiable, SoftDeletes {
@@ -35,8 +37,12 @@ class User extends Authenticatable
     protected static function booted(): void
     {
         static::creating(function (User $user): void {
-            if (! Schema::hasColumn($user->getTable(), 'username')) return;
-            if (is_string($user->username) && trim($user->username) !== '') return;
+            if (! Schema::hasColumn($user->getTable(), 'username')) {
+                return;
+            }
+            if (is_string($user->username) && trim($user->username) !== '') {
+                return;
+            }
             $base = Str::slug(Str::before((string) $user->email, '@'), '_');
             $base = substr($base !== '' ? $base : 'user', 0, 40);
             $candidate = $base;
@@ -92,6 +98,22 @@ class User extends Authenticatable
         return $this->sessionLifecycleMutationAllowed;
     }
 
+    public function allowsExplicitModelUpdate(): bool
+    {
+        return $this->modelUpdateInProgress;
+    }
+
+    protected function performUpdate(Builder $query)
+    {
+        $this->modelUpdateInProgress = true;
+
+        try {
+            return parent::performUpdate($query);
+        } finally {
+            $this->modelUpdateInProgress = false;
+        }
+    }
+
     private function performSoftDelete(): ?bool
     {
         $this->sessionLifecycleMutationAllowed = true;
@@ -122,7 +144,9 @@ class User extends Authenticatable
                 ->where($this->getKeyName(), $this->getKey())
                 ->delete();
 
-            if ($deleted < 1) return false;
+            if ($deleted < 1) {
+                return false;
+            }
 
             $this->exists = false;
             $this->wasRecentlyCreated = false;
@@ -185,6 +209,18 @@ class User extends Authenticatable
             'password' => 'hashed',
             'session_generation' => 'integer',
             'is_primary' => 'boolean',
+            'activated_at' => 'datetime',
+            'activation_expires_at' => 'datetime',
         ];
+    }
+
+    public function isPendingActivation(): bool
+    {
+        return $this->role === 'merchant' && $this->activation_status === 'pending_activation';
+    }
+
+    public function canAuthenticate(): bool
+    {
+        return ! $this->trashed() && $this->activation_status === 'active';
     }
 }

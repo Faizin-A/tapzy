@@ -7,6 +7,7 @@ use App\Models\Scopes\TenantScope;
 use App\Models\Store;
 use App\Services\NfcCard\NfcTokenGenerator;
 use App\Services\Subscription\SubscriptionService;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * Resolves a public NFC/QR token to an operational store for public customer
@@ -26,9 +27,26 @@ class PublicStoreResolutionService
      * both the card and its owning store are operationally active, and return
      * the resolved store. Returns null on any failure (caller should abort 404).
      *
-     * @return array{card: NfcCard, store: Store, can_create_queue: bool}|null
+     * @return array{card: NfcCard, store: Store, can_create_queue: bool, merchant_activation_available: bool}|null
      */
     public function resolve(string $token): ?array
+    {
+        $resolved = $this->resolveLanding($token);
+
+        if ($resolved === null || ! $resolved['card']->isOperational() || ! $resolved['store']->isOperational()) {
+            return null;
+        }
+
+        return $resolved;
+    }
+
+    /**
+     * Resolve a card for the landing page, including an inactive card that is
+     * still eligible for the one-time merchant activation flow.
+     *
+     * @return array{card: NfcCard, store: Store, can_create_queue: bool, merchant_activation_available: bool}|null
+     */
+    public function resolveLanding(string $token): ?array
     {
         if (! preg_match('/^[A-Za-z0-9]{40}$/', $token)) {
             return null;
@@ -39,17 +57,35 @@ class PublicStoreResolutionService
             ->where('public_token_hash', $this->tokenGenerator->hash($token))
             ->first();
 
-        if ($card === null || ! $card->isOperational()) {
+        if ($card === null || $card->trashed() || $card->store === null || $card->store->trashed()) {
             return null;
         }
 
         /** @var Store $store */
         $store = $card->store;
 
+        $merchantActivationAvailable = false;
+        $schema = Schema::connection($store->getConnectionName());
+        if (! $card->is_active
+            && $store->isOperational()
+            && $schema->hasTable('users')
+            && $schema->hasColumn('users', 'activation_status')) {
+            $merchantActivationAvailable = $store->users()
+                ->where('role', 'merchant')
+                ->where('is_primary', true)
+                ->where('activation_status', 'pending_activation')
+                ->exists();
+        }
+
+        if (! $card->isOperational() && ! $merchantActivationAvailable) {
+            return null;
+        }
+
         return [
             'card' => $card,
             'store' => $store,
             'can_create_queue' => $this->subscriptions->canCreateQueue($store),
+            'merchant_activation_available' => $merchantActivationAvailable,
         ];
     }
 }

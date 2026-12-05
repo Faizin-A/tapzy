@@ -76,6 +76,10 @@ export async function updateNfcCardStatus(id, isActive) {
 export async function updateNfcCard(id, payload) { await csrf(); return (await api.patch(`/admin/nfc-cards/${id}`, payload)).data.data; }
 export async function getNfcCard(id) { return (await api.get(`/admin/nfc-cards/${id}`)).data.data; }
 export async function getNfcCardUrl(id) { return (await api.get(`/admin/nfc-cards/${id}/url`)).data.data.public_url; }
+export async function reissueNfcActivationCode(id) {
+    await csrf();
+    return (await api.post(`/admin/nfc-cards/${id}/activation-code`)).data.data;
+}
 export async function getNfcCardQr(id) { return (await api.get(`/admin/nfc-cards/${id}/qr`)).data.data; }
 export async function archiveNfcCard(id) { await csrf(); return api.delete(`/admin/nfc-cards/${id}`); }
 export async function permanentlyDeleteNfcCard(id) { await csrf(); return api.delete(`/admin/nfc-cards/${id}/force`); }
@@ -90,6 +94,7 @@ export async function listExpiryWarningHistory(params = {}) { return (await api.
 
 export function errorMessage(error) {
     if (error?.message === 'Akun ini tidak memiliki akses Super Admin.') return error.message;
+    if (!error?.response) return 'Tidak dapat terhubung ke server. Periksa koneksi jaringan, lalu coba lagi.';
     if (error?.response?.status === 401) return 'Sesi login berakhir. Silakan masuk kembali.';
     if (error?.response?.status === 403) return 'Akses Super Admin tidak tersedia untuk akun ini.';
     if (error?.response?.status === 422) {
@@ -97,7 +102,8 @@ export function errorMessage(error) {
         return messages[0] ?? error.response.data?.message ?? 'Periksa kembali data yang diisi.';
     }
     if (error?.response?.status === 409) return error.response.data?.message ?? 'Data sedang digunakan dan tidak dapat diubah.';
-    return 'Terjadi kesalahan. Periksa koneksi, lalu coba lagi.';
+    if (error?.response?.status >= 500) return 'Server sedang mengalami gangguan. Data bagian ini belum dapat dimuat.';
+    return error?.response?.data?.message ?? 'Permintaan tidak dapat diproses. Coba lagi.';
 }
 
 export default api;
@@ -108,7 +114,7 @@ export async function updateSubscriptionPlan(id, payload) { return (await api.pa
 export async function deleteSubscriptionPlan(id) { return api.delete(`/admin/subscription-plans/${id}`); }
 export async function listSubscriptions(params = {}) { return (await api.get('/admin/subscriptions', { params })).data; }
 export async function getSubscription(id) { return (await api.get(`/admin/subscriptions/${id}`)).data.data; }
-export async function startTrial(storeId) { return (await api.post(`/admin/stores/${storeId}/trial`)).data.data; }
+export async function startTrial(storeId) { await csrf(); return (await api.post(`/admin/stores/${storeId}/trial`)).data.data; }
 export async function extendSubscription(id, payload) { return (await api.patch(`/admin/subscriptions/${id}/extend`, payload)).data.data; }
 export async function suspendSubscription(id, payload) { return (await api.patch(`/admin/subscriptions/${id}/suspend`, payload)).data.data; }
 export async function reactivateSubscription(id) { return (await api.patch(`/admin/subscriptions/${id}/reactivate`)).data.data; }
@@ -116,3 +122,10 @@ export async function listSubscriptionPayments(params = {}) { return (await api.
 export async function getSubscriptionPayment(id) { return (await api.get(`/admin/subscription-payments/${id}`)).data.data; }
 export async function approveSubscriptionPayment(id) { return (await api.post(`/admin/subscription-payments/${id}/approve`)).data.data; }
 export async function rejectSubscriptionPayment(id, payload) { return (await api.post(`/admin/subscription-payments/${id}/reject`, payload)).data.data; }
+
+export async function listNfcInventory(params = {}) { return (await api.get('/admin/nfc-inventory', { params })).data; }
+export async function importNfcInventory(items) { await csrf(); return (await api.post('/admin/nfc-inventory/import', { items })).data; }
+export async function replaceNfcCard(id, reason) { await csrf(); return (await api.post(`/admin/nfc-cards/${id}/replace`, { reason })).data; }
+export async function listRecoveryRequests(params = {}) { return (await api.get('/admin/merchant-recovery-requests', { params })).data; }
+export async function approveRecovery(id) { await csrf(); return (await api.post(`/admin/merchant-recovery-requests/${id}/approve`)).data; }
+export async function rejectRecovery(id, reason) { await csrf(); return (await api.post(`/admin/merchant-recovery-requests/${id}/reject`, { reason })).data; }

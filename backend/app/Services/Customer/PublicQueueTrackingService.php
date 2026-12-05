@@ -3,17 +3,22 @@
 namespace App\Services\Customer;
 
 use App\Events\QueueChanged;
+use App\Models\Order;
+use App\Models\OrderItem;
 use App\Models\Queue;
 use App\Models\QueueSession;
 use App\Models\Scopes\TenantScope;
+use App\Models\Store;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
-use App\Models\Store;
 
 /**
  * Resolves a customer queue access token into a safe, read-only tracking
  * snapshot. The access token is a bearer capability: the plaintext value is
  * hashed with SHA-256 before lookup and is never persisted or logged here.
+ * Other customers' names are excluded from the queue list; only the ticket
+ * owned by the access token may include its customer name.
  */
 class PublicQueueTrackingService
 {
@@ -26,10 +31,11 @@ class PublicQueueTrackingService
      *   queue: Queue,
      *   session: QueueSession,
      *   store: Store,
+     *   order: Order|null,
      *   waiting_ahead: int,
      *   estimated_wait_minutes: int,
      *   is_session_active: bool,
-     *   queue_list: \Illuminate\Support\Collection,
+     *   queue_list: Collection,
      * }|null
      */
     public function track(string $accessToken): ?array
@@ -66,6 +72,17 @@ class PublicQueueTrackingService
             return null;
         }
 
+        $order = Order::withoutGlobalScope(TenantScope::class)
+            ->where('store_id', $queue->store_id)
+            ->where('queue_id', $queue->id)
+            ->first();
+        if ($order !== null) {
+            $order->setRelation('items', OrderItem::withoutGlobalScope(TenantScope::class)
+                ->where('order_id', $order->id)
+                ->orderBy('id')
+                ->get());
+        }
+
         $waitingAhead = Queue::withoutGlobalScope(TenantScope::class)
             ->where('store_id', $queue->store_id)
             ->where('queue_session_id', $queue->queue_session_id)
@@ -84,12 +101,13 @@ class PublicQueueTrackingService
             ->where('queue_session_id', $queue->queue_session_id)
             ->whereIn('status', ['waiting', 'called', 'in_service', 'skipped'])
             ->orderBy('queue_number')
-            ->select(['id', 'queue_number', 'formatted_number', 'customer_name', 'status'])
+            ->select(['id', 'queue_number', 'formatted_number', 'status'])
             ->limit(50)
             ->get();
 
         return [
             'queue' => $queue,
+            'order' => $order,
             'session' => $session,
             'store' => $store,
             'waiting_ahead' => $waitingAhead,
@@ -98,7 +116,6 @@ class PublicQueueTrackingService
             'queue_list' => $queueList,
         ];
     }
-
 
     /**
      * Cancel a customer queue by access token. Returns null when the token is
@@ -134,7 +151,7 @@ class PublicQueueTrackingService
             return null;
         }
 
-        DB::transaction(function () use ($queue, $session): void {
+        DB::transaction(function () use ($queue): void {
             $lockedQueue = Queue::withoutGlobalScope(TenantScope::class)
                 ->whereKey($queue->id)
                 ->lockForUpdate()

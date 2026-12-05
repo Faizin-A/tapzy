@@ -1,5 +1,5 @@
 <template>
-    <AppShell :store-name="store?.name ?? ''">
+    <AppShell :store-name="store?.name ?? ''" hide-header>
         <LoadingState v-if="loading" />
 
         <ErrorState
@@ -8,58 +8,125 @@
             @retry="load"
         />
 
-        <section v-else-if="notFound" class="px-4 py-8 text-center">
-            <p class="text-sm font-bold text-ink">Toko tidak ditemukan</p>
+        <section v-else-if="notFound" class="mx-4 my-6 rounded-3xl border border-line bg-white px-5 py-10 text-center shadow-card">
+            <div class="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-50 text-xl font-black text-brand-700">TZ</div>
+            <p class="mt-5 text-lg font-extrabold text-ink">Toko tidak ditemukan</p>
             <p class="mt-2 text-sm leading-6 text-muted">
                 Tautan NFC atau QR ini tidak valid, kartu tidak aktif, atau toko sedang tidak dapat diakses.
             </p>
         </section>
 
         <template v-else>
-            <div class="grid grid-cols-3 divide-x divide-stone-200 border-b border-stone-200">
-                <div class="px-3 py-4 text-center">
-                    <p class="text-[10px] font-bold uppercase tracking-wider text-muted">NOMOR</p>
-                    <p class="mt-1 text-2xl font-extrabold text-ink">{{ queueStatus?.currently_serving ?? '—' }}</p>
-                    <p class="mt-0.5 text-[10px] font-bold uppercase text-muted">SEDANG DILAYANI</p>
+            <header class="relative overflow-hidden bg-ink px-5 pb-6 pt-5 text-white sm:px-7">
+                <div class="absolute -right-14 -top-20 h-48 w-48 rounded-full border-[28px] border-brand-500/20" />
+                <div class="relative flex items-start justify-between gap-4">
+                    <div class="flex min-w-0 items-center gap-3">
+                        <div class="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-brand-500 text-lg font-black tracking-tight shadow-sm">{{ storeInitials }}</div>
+                        <div class="min-w-0">
+                            <p class="text-[10px] font-bold uppercase tracking-[0.2em] text-brand-200">TAPZY STORE</p>
+                            <h1 class="mt-1 truncate text-2xl font-black tracking-tight">{{ store.name }}</h1>
+                        </div>
+                    </div>
+                    <span class="shrink-0 rounded-full px-3 py-1.5 text-xs font-bold tracking-wide" :class="isStoreOpen ? 'bg-success-400/20 text-success-200' : 'bg-white/10 text-stone-300'">
+                        <span class="mr-1.5 inline-block h-1.5 w-1.5 rounded-full align-middle" :class="isStoreOpen ? 'bg-success-300' : 'bg-stone-400'" />{{ isStoreOpen ? 'BUKA' : 'TUTUP' }}
+                    </span>
                 </div>
-                <div class="px-3 py-4 text-center">
-                    <p class="text-[10px] font-bold uppercase tracking-wider text-muted">MENUNGGU</p>
-                    <p class="mt-1 text-2xl font-extrabold text-ink">{{ queueStatus?.waiting_count ?? 0 }}</p>
-                    <p class="mt-0.5 text-[10px] font-bold uppercase text-muted">ANTRIAN LAGI</p>
+                <div class="relative mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-stone-300">
+                    <span v-if="store.address" class="flex items-center gap-2"><span class="text-brand-300">●</span>{{ store.address }}</span>
+                    <a v-if="store.google_maps_url" :href="store.google_maps_url" target="_blank" rel="noopener noreferrer" class="font-bold text-white underline decoration-brand-400 underline-offset-4">Buka Google Maps</a>
                 </div>
-                <div class="px-3 py-4 text-center">
-                    <p class="text-[10px] font-bold uppercase tracking-wider text-muted">WAKTU</p>
-                    <p class="mt-1 text-2xl font-extrabold text-ink">{{ estimatedWaitDisplay }}</p>
-                    <p class="mt-0.5 text-[10px] font-bold uppercase text-muted">MENIT MENUNGGU</p>
-                </div>
-            </div>
+            </header>
 
-            <div
-                class="flex items-center justify-between gap-2 px-4 py-2"
-                :class="queueStatus?.is_session_active ? 'bg-success-100' : 'bg-stone-100'"
-            >
-                <span
-                    class="text-xs font-bold"
-                    :class="queueStatus?.is_session_active ? 'text-success-700' : 'text-muted'"
-                >{{ queueStatus?.is_session_active ? 'Antrean dibuka' : 'Antrean belum dibuka' }}</span>
-                <span class="text-[10px] font-bold text-muted">
-                    {{ store.ordering_mode === 'queue_and_order' ? 'Antrean + pesanan' : 'Antrean saja' }}
-                </span>
+            <section v-if="store.merchant_activation_available" class="mx-4 my-5 rounded-3xl border border-brand-200 bg-white p-5 shadow-card sm:mx-6 sm:p-6">
+                <div class="flex items-start gap-3">
+                    <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-sm font-black text-brand-700">01</div>
+                    <div>
+                        <p class="text-xs font-extrabold uppercase tracking-[0.16em] text-brand-700">Aktivasi merchant</p>
+                        <h2 class="mt-1 text-xl font-extrabold tracking-tight text-ink">Siapkan toko Anda</h2>
+                        <p class="mt-2 text-sm leading-6 text-muted">Lengkapi profil dan buat kredensial untuk mulai mengelola antrean dari dashboard merchant.</p>
+                        <p class="mt-3 font-mono text-xs font-bold text-muted">{{ store.store_code }}</p>
+                    </div>
+                </div>
+
+                <button
+                    v-if="!activationOpen"
+                    type="button"
+                    class="mt-5 min-h-[52px] w-full rounded-xl bg-brand-600 px-4 text-sm font-extrabold uppercase tracking-wide text-white transition-colors hover:bg-brand-700 active:bg-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2"
+                    @click="activationOpen = true"
+                >Aktivasi sebagai Merchant</button>
+
+                <form v-else class="mt-5 space-y-4" @submit.prevent="activateMerchant">
+                    <label class="block text-sm font-bold text-ink">Nama merchant
+                        <input v-model.trim="activationForm.name" required maxlength="150" autocomplete="name" placeholder="Nama Anda" class="mt-2 block min-h-[50px] w-full rounded-xl border border-line bg-canvas px-4 text-sm outline-none transition-colors placeholder:text-stone-400 focus:border-brand-600 focus:bg-white focus:ring-2 focus:ring-brand-100">
+                    </label>
+                    <label class="block text-sm font-bold text-ink">Username baru
+                        <input v-model.trim="activationForm.username" required minlength="3" maxlength="50" pattern="[A-Za-z0-9_-]+" autocomplete="username" placeholder="username toko" class="mt-2 block min-h-[50px] w-full rounded-xl border border-line bg-canvas px-4 text-sm outline-none transition-colors placeholder:text-stone-400 focus:border-brand-600 focus:bg-white focus:ring-2 focus:ring-brand-100">
+                    </label>
+                    <label class="block text-sm font-bold text-ink">Kode aktivasi dari Admin
+                        <input v-model.trim="activationForm.activation_code" required minlength="29" maxlength="29" pattern="[A-HJ-NP-Z2-9]{4}(-[A-HJ-NP-Z2-9]{4}){5}" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" placeholder="ABCD-EFGH-JKLM-NPQR-STUV-WXYZ" class="mt-2 block min-h-[50px] w-full rounded-xl border border-line bg-canvas px-4 font-mono text-sm font-bold uppercase tracking-wider outline-none transition-colors placeholder:font-normal placeholder:tracking-normal placeholder:text-stone-400 focus:border-brand-600 focus:bg-white focus:ring-2 focus:ring-brand-100">
+                        <span class="mt-1.5 block text-xs font-normal leading-5 text-muted">Minta kode ini langsung dari pemilik atau Admin. Kode tidak terdapat pada QR/NFC.</span>
+                    </label>
+                    <label class="block text-sm font-bold text-ink">Nama toko
+                        <input v-model.trim="activationForm.store_name" required maxlength="150" autocomplete="organization" class="mt-2 block min-h-[50px] w-full rounded-xl border border-line bg-canvas px-4 text-sm outline-none transition-colors placeholder:text-stone-400 focus:border-brand-600 focus:bg-white focus:ring-2 focus:ring-brand-100">
+                    </label>
+                    <label class="block text-sm font-bold text-ink">Nomor telepon toko (opsional)
+                        <input v-model.trim="activationForm.store_phone" maxlength="30" autocomplete="tel" placeholder="08xxxxxxxxxx" class="mt-2 block min-h-[50px] w-full rounded-xl border border-line bg-canvas px-4 text-sm outline-none transition-colors placeholder:text-stone-400 focus:border-brand-600 focus:bg-white focus:ring-2 focus:ring-brand-100">
+                    </label>
+                    <label class="block text-sm font-bold text-ink">Alamat toko (opsional)
+                        <textarea v-model.trim="activationForm.store_address" maxlength="1000" rows="3" autocomplete="street-address" placeholder="Alamat toko" class="mt-2 block w-full rounded-xl border border-line bg-canvas px-4 py-3 text-sm outline-none transition-colors placeholder:text-stone-400 focus:border-brand-600 focus:bg-white focus:ring-2 focus:ring-brand-100" />
+                    </label>
+                    <label class="block text-sm font-bold text-ink">Password baru
+                        <input v-model="activationForm.password" required minlength="12" type="password" autocomplete="new-password" placeholder="Minimal 12 karakter" class="mt-2 block min-h-[50px] w-full rounded-xl border border-line bg-canvas px-4 text-sm outline-none transition-colors placeholder:text-stone-400 focus:border-brand-600 focus:bg-white focus:ring-2 focus:ring-brand-100">
+                    </label>
+                    <label class="block text-sm font-bold text-ink">Konfirmasi password
+                        <input v-model="activationForm.password_confirmation" required minlength="12" type="password" autocomplete="new-password" placeholder="Ulangi password" class="mt-2 block min-h-[50px] w-full rounded-xl border border-line bg-canvas px-4 text-sm outline-none transition-colors placeholder:text-stone-400 focus:border-brand-600 focus:bg-white focus:ring-2 focus:ring-brand-100">
+                    </label>
+                    <p v-if="activationError" class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm leading-5 text-rose-800" role="alert">{{ activationError }}</p>
+                    <div class="flex gap-2">
+                        <button type="submit" class="min-h-[52px] flex-1 rounded-xl bg-brand-600 px-4 text-sm font-extrabold uppercase tracking-wide text-white shadow-sm transition-colors hover:bg-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2 disabled:bg-stone-300" :disabled="activationSubmitting">
+                            {{ activationSubmitting ? 'MENGAKTIFKAN...' : 'AKTIVASI AKUN' }}
+                        </button>
+                        <button type="button" class="min-h-[52px] rounded-xl border border-line px-4 text-sm font-bold text-ink" :disabled="activationSubmitting" @click="activationOpen = false">Batal</button>
+                    </div>
+                </form>
+            </section>
+
+            <template v-else>
+            <section class="mx-4 mt-5 rounded-3xl border border-line bg-white p-4 shadow-card sm:mx-6 sm:p-5">
+                <div class="mb-4 flex items-center justify-between">
+                    <div><p class="text-xs font-extrabold uppercase tracking-[0.16em] text-brand-700">Status antrean</p><h2 class="mt-1 text-lg font-extrabold text-ink">Pantau sebelum datang</h2></div>
+                    <span class="rounded-full px-3 py-1 text-[11px] font-bold" :class="queueStatus?.is_session_active ? 'bg-success-50 text-success-700' : 'bg-stone-100 text-muted'">{{ queueStatus?.is_session_active ? 'Sedang berjalan' : 'Belum dibuka' }}</span>
+                </div>
+                <div class="grid grid-cols-3 gap-2">
+                <div class="px-3 py-4 text-center">
+                    <p class="text-[11px] font-semibold uppercase tracking-wide text-muted">Dilayani</p>
+                    <p class="mt-1 text-xl font-bold tabular-nums text-ink">{{ queueStatus?.currently_serving ?? 'Belum ada' }}</p>
+                </div>
+                <div class="border-x border-line px-3 py-4 text-center">
+                    <p class="text-[11px] font-semibold uppercase tracking-wide text-muted">Menunggu</p>
+                    <p class="mt-1 text-2xl font-black text-ink">{{ queueStatus?.waiting_count ?? '—' }}</p>
+                </div>
+                <div class="px-3 py-4 text-center">
+                    <p class="text-[11px] font-semibold uppercase tracking-wide text-muted">Estimasi</p>
+                    <p class="mt-1 text-2xl font-black text-ink">{{ estimatedWaitDisplay }}</p>
+                </div>
             </div>
+                <p class="mt-3 border-t border-line pt-3 text-xs text-muted">{{ store.ordering_mode === 'queue_and_order' ? 'Tersedia antrean dan pemesanan menu.' : 'Tersedia antrean saja.' }}</p>
+            </section>
 
             <section
                 v-if="hasBlockingExistingQueue"
                 class="flex flex-1 flex-col"
             >
-                <div class="bg-info-600 px-4 py-5 text-center text-white">
-                    <p class="text-xs font-bold uppercase tracking-[0.15em]">NOMOR ANTRIAN KAMU</p>
-                    <p class="mt-2 text-5xl font-extrabold tracking-tight">{{ existingQueue.formatted_number }}</p>
-                    <p v-if="existingQueue.customer_name" class="mt-1 text-xs font-bold">
+                <div class="mx-4 mt-5 rounded-3xl bg-info-600 px-5 py-7 text-center text-white shadow-card sm:mx-6">
+                    <p class="text-xs font-bold uppercase tracking-[0.15em] text-info-100">TIKET ANTREAN KAMU</p>
+                    <p class="mt-2 text-6xl font-black tracking-tight">{{ existingQueue.formatted_number }}</p>
+                    <p v-if="existingQueue.customer_name" class="mt-2 text-sm font-bold">
                         Atas nama {{ existingQueue.customer_name }}
                     </p>
                 </div>
 
-                <div class="flex-1 px-4 py-4">
+                <div class="flex-1 px-4 py-5 sm:px-6">
                     <p v-if="existingQueueTrackingLoading" class="text-sm text-muted" aria-live="polite">
                         Memeriksa status antrean...
                     </p>
@@ -67,8 +134,8 @@
                         {{ existingQueueTrackingError }}
                         <button type="button" class="ml-1 font-bold underline" @click="refreshQueueStatus">Coba lagi</button>
                     </p>
-                    <p v-else-if="existingQueueTracking?.status" class="text-sm font-bold text-muted">
-                        Status: {{ customerQueueStatusLabel }}
+                    <p v-else-if="existingQueueTracking?.status" class="rounded-2xl bg-canvas px-4 py-3 text-sm font-bold text-ink">
+                        Status antrean: <span class="text-brand-700">{{ customerQueueStatusLabel }}</span>
                     </p>
 
                     <p class="mt-3 text-sm leading-6 text-muted">
@@ -78,21 +145,21 @@
                     </p>
                 </div>
 
-                <div class="mt-auto space-y-2 px-4 pb-5">
+                <div class="mt-auto space-y-2 px-4 pb-6 sm:px-6">
                     <RouterLink
                         v-if="existingOrder"
                         :to="{ name: 'order-success', params: { accessToken: existingQueue.access_token } }"
-                        class="flex min-h-[52px] w-full items-center justify-center rounded-lg bg-success-600 text-sm font-extrabold uppercase text-white transition-colors active:bg-success-700"
+                        class="flex min-h-[52px] w-full items-center justify-center rounded-xl bg-success-600 text-sm font-extrabold uppercase text-white shadow-sm transition-colors active:bg-success-700"
                     >LIHAT PESANAN</RouterLink>
                     <RouterLink
                         v-else-if="existingQueue.ordering_mode === 'queue_and_order' && queueStatus?.is_session_active"
                         :to="{ name: 'menu', params: { token } }"
-                        class="flex min-h-[52px] w-full items-center justify-center rounded-lg bg-info-600 text-sm font-extrabold uppercase text-white transition-colors active:bg-info-700"
+                        class="flex min-h-[52px] w-full items-center justify-center rounded-xl bg-info-600 text-sm font-extrabold uppercase text-white shadow-sm transition-colors active:bg-info-700"
                     >PESAN MENU</RouterLink>
                     <RouterLink
                         v-if="!existingOrder"
                         :to="{ name: 'order-success', params: { accessToken: existingQueue.access_token } }"
-                        class="flex min-h-[44px] w-full items-center justify-center rounded-lg border-2 border-stone-300 text-sm font-bold text-ink transition-colors active:bg-stone-100"
+                        class="flex min-h-[48px] w-full items-center justify-center rounded-xl border border-line text-sm font-bold text-ink transition-colors active:bg-stone-100"
                     >LIHAT STATUS ANTREAN</RouterLink>
                 </div>
             </section>
@@ -102,16 +169,21 @@
                     Antrean sebelumnya sudah selesai. Anda dapat mengambil antrean baru.
                 </p>
 
-                <div class="bg-info-600 px-4 py-5 text-center text-white">
-                    <p class="text-xs font-bold uppercase tracking-[0.15em]">NOMOR ANTRIAN KAMU</p>
-                    <p class="mt-2 text-5xl font-extrabold tracking-tight">{{ store.queue_prefix }}-{{ nextNumberDisplay }}</p>
-                </div>
-
-                <div class="flex flex-1 flex-col px-4 py-5">
-                    <p v-if="queueStatus?.is_session_active && queueStatus?.waiting_count > 0" class="text-center text-sm font-bold leading-6 text-ink">
-                        KAMU HARUS MENUNGGU {{ queueStatus.waiting_count }} ANTRIAN LAGI.
-                        <br>MASIH MAU TETAP {{ store.ordering_mode === 'queue_and_order' ? 'PESAN' : 'AMBIL ANTRIAN' }}?
-                    </p>
+                <div class="flex flex-1 flex-col px-4 py-5 sm:px-6">
+                    <div
+                        v-if="queueStatus?.is_session_active && queueStatus?.waiting_count > 0"
+                        class="flex items-start gap-3 rounded-2xl border-2 border-rose-300 bg-rose-50 px-4 py-3.5 text-rose-900 shadow-sm"
+                        role="status"
+                        aria-live="polite"
+                    >
+                        <svg viewBox="0 0 24 24" fill="none" class="mt-0.5 h-5 w-5 shrink-0 text-rose-600" aria-hidden="true">
+                            <path d="M12 9v4m0 4h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                        </svg>
+                        <p class="text-sm font-extrabold leading-6 text-rose-800">
+                            KAMU HARUS MENUNGGU <span class="rounded bg-rose-600 px-1.5 py-0.5 text-white">{{ queueStatus.waiting_count }}</span> ANTRIAN LAGI.
+                            <br>MASIH MAU TETAP {{ store.ordering_mode === 'queue_and_order' ? 'PESAN' : 'AMBIL ANTRIAN' }}?
+                        </p>
+                    </div>
 
                     <p v-if="queueError" class="mt-3 bg-rose-50 px-4 py-3 text-sm leading-5 text-rose-800" role="alert">
                         {{ queueError }}
@@ -122,7 +194,7 @@
 
                     <div class="mt-5 flex-1">
                         <p class="text-sm font-bold leading-6 text-ink">
-                            Silahkan isi nama &amp; no.wa agar petugas mudah memanggil anda
+                            Isi data berikut agar petugas mudah memanggil Anda.
                         </p>
 
                         <label v-if="queueStatus?.is_session_active" class="mt-4 block">
@@ -132,8 +204,10 @@
                                 type="text"
                                 maxlength="100"
                                 placeholder="Masukkan nama"
-                                class="mt-2 block min-h-[48px] w-full rounded-lg border-2 border-stone-300 bg-white px-4 text-sm font-bold text-ink outline-none placeholder:font-normal placeholder:text-stone-400 focus:border-info-600"
+                                :aria-invalid="Boolean(queueFieldErrors.customer_name)"
+                                class="mt-2 block min-h-[52px] w-full rounded-xl border border-line bg-white px-4 text-sm font-medium text-ink outline-none transition-colors placeholder:font-normal placeholder:text-stone-400 focus:border-info-600 focus:ring-2 focus:ring-info-100"
                             >
+                            <span v-if="queueFieldErrors.customer_name" class="mt-1 block text-xs font-semibold text-rose-700">{{ queueFieldErrors.customer_name }}</span>
                         </label>
 
                         <label v-if="queueStatus?.is_session_active" class="mt-4 block">
@@ -144,8 +218,10 @@
                                 inputmode="tel"
                                 maxlength="30"
                                 placeholder="08123456789"
-                                class="mt-2 block min-h-[48px] w-full rounded-lg border-2 border-stone-300 bg-white px-4 text-sm font-bold text-ink outline-none placeholder:font-normal placeholder:text-stone-400 focus:border-info-600"
+                                :aria-invalid="Boolean(queueFieldErrors.customer_phone)"
+                                class="mt-2 block min-h-[52px] w-full rounded-xl border border-line bg-white px-4 text-sm font-medium text-ink outline-none transition-colors placeholder:font-normal placeholder:text-stone-400 focus:border-info-600 focus:ring-2 focus:ring-info-100"
                             >
+                            <span v-if="queueFieldErrors.customer_phone" class="mt-1 block text-xs font-semibold text-rose-700">{{ queueFieldErrors.customer_phone }}</span>
                         </label>
 
                         <p v-if="queueStatus?.is_session_active" class="mt-2 text-xs font-bold text-rose-600">*jika pesanan ditinggal cantumkan no.wa</p>
@@ -159,7 +235,7 @@
 
                     <button
                         type="button"
-                        class="mt-4 min-h-[52px] w-full rounded-lg bg-success-600 text-base font-extrabold uppercase text-white transition-colors active:bg-success-700 focus-visible:ring-2 focus-visible:ring-success-600 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-stone-300 disabled:text-stone-600"
+                        class="mt-4 min-h-[54px] w-full rounded-xl bg-success-600 text-base font-extrabold uppercase text-white shadow-sm transition-colors active:bg-success-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-success-600 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-stone-300 disabled:text-stone-600"
                         :disabled="!queueStatus?.is_session_active || queueSubmitting"
                         @click="createQueue"
                     >{{ queueSubmitting
@@ -173,12 +249,21 @@
                     </p>
                 </div>
             </section>
+            </template>
+        </template>
+
+        <template #footer>
+            <footer class="mt-8 border-t border-line bg-white px-5 py-7 text-center sm:px-7">
+                <p class="text-xs text-muted">Pemilik atau pengelola toko?</p>
+                <a :href="merchantLoginUrl" class="mt-2 inline-flex min-h-[44px] items-center justify-center rounded-xl border border-brand-200 bg-brand-50 px-4 text-sm font-extrabold text-brand-700 transition hover:bg-brand-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2">Login sebagai Merchant</a>
+                <p class="mt-4 text-[11px] text-stone-400">TAPZY · Antrean lebih rapi, layanan lebih nyaman.</p>
+            </footer>
         </template>
     </AppShell>
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
 import api, { getErrorMessage, getQueueErrorMessage, isNotFound, isRequestCanceled } from '../api';
 import AppShell from '../components/AppShell.vue';
@@ -190,6 +275,7 @@ import { canTakeAnotherQueue } from '../queueState';
 const route = useRoute();
 const router = useRouter();
 const token = computed(() => String(route.params.token ?? ''));
+const merchantLoginUrl = computed(() => `/merchant/login?store_token=${encodeURIComponent(token.value)}`);
 
 const loading = ref(true);
 const notFound = ref(false);
@@ -205,7 +291,21 @@ const customerName = ref('');
 const customerPhone = ref('');
 const queueSubmitting = ref(false);
 const queueSubmitError = ref(null);
+const queueFieldErrors = ref({});
 const queueKey = ref(null);
+const activationOpen = ref(false);
+const activationSubmitting = ref(false);
+const activationError = ref(null);
+const activationForm = reactive({
+    activation_code: '',
+    name: '',
+    username: '',
+    store_name: '',
+    store_phone: '',
+    store_address: '',
+    password: '',
+    password_confirmation: '',
+});
 
 const existingQueue = computed(() => {
     const context = queueContext.value;
@@ -239,15 +339,11 @@ const estimatedWaitDisplay = computed(() => {
     return `± ${minutes}`;
 });
 
-const nextNumberDisplay = computed(() => {
-    const waiting = queueStatus.value?.waiting_count ?? 0;
-    const serving = queueStatus.value?.currently_serving ?? '—';
-    if (serving === '—') return '?';
-    const parts = serving.split('-');
-    if (parts.length < 2) return '?';
-    const num = parseInt(parts[1]);
-    if (isNaN(num)) return '?';
-    return num + waiting + 1;
+const isStoreOpen = computed(() => Boolean(queueStatus.value?.is_session_active));
+const storeInitials = computed(() => {
+    const words = String(store.value?.name ?? 'TAPZY').trim().split(/\s+/).filter(Boolean);
+
+    return words.slice(0, 2).map((word) => word[0]).join('').toUpperCase() || 'TZ';
 });
 
 let pollTimer = null;
@@ -293,7 +389,21 @@ function resetForToken(storeToken) {
     customerName.value = '';
     customerPhone.value = '';
     queueSubmitError.value = null;
+    queueFieldErrors.value = {};
     queueKey.value = null;
+    activationOpen.value = false;
+    activationSubmitting.value = false;
+    activationError.value = null;
+    Object.assign(activationForm, {
+        activation_code: '',
+        name: '',
+        username: '',
+        store_name: '',
+        store_phone: '',
+        store_address: '',
+        password: '',
+        password_confirmation: '',
+    });
     queueContext.value = getQueueContext();
 
     if (storeToken) {
@@ -329,6 +439,12 @@ async function load(storeToken = token.value, requestGeneration = generationId) 
         store.value = response.data.data;
         document.title = `${store.value.name} - TAPZY`;
 
+        if (store.value.merchant_activation_available) {
+            activationForm.store_name = store.value.name;
+            loading.value = false;
+            return;
+        }
+
         await fetchQueueStatus(storeToken, requestGeneration, controller);
         await fetchExistingQueueTracking(storeToken, requestGeneration, controller);
 
@@ -353,6 +469,25 @@ async function load(storeToken = token.value, requestGeneration = generationId) 
             storeRequestController = null;
             requestInFlight = false;
         }
+    }
+}
+
+async function activateMerchant() {
+    if (activationSubmitting.value) return;
+
+    activationSubmitting.value = true;
+    activationError.value = null;
+
+    try {
+        await api.post(`/merchant/activation/${encodeURIComponent(token.value)}`, activationForm);
+        window.location.assign('/merchant');
+    } catch (requestError) {
+        const messages = Object.values(requestError?.response?.data?.errors ?? {}).flat();
+        activationError.value = messages[0]
+            ?? requestError?.response?.data?.message
+            ?? 'Aktivasi belum berhasil. Periksa data lalu coba lagi.';
+    } finally {
+        activationSubmitting.value = false;
     }
 }
 
@@ -434,6 +569,7 @@ async function createQueue() {
 
     queueSubmitting.value = true;
     queueSubmitError.value = null;
+    queueFieldErrors.value = {};
     const storeToken = token.value;
     const requestGeneration = generationId;
     const controller = new AbortController();
@@ -515,6 +651,11 @@ async function createQueue() {
         }
     } catch (requestError) {
         if (isCurrentRequest(storeToken, requestGeneration) && !isRequestCanceled(requestError)) {
+            const errors = requestError?.response?.data?.errors ?? {};
+            queueFieldErrors.value = {
+                customer_name: errors.customer_name?.[0] ?? null,
+                customer_phone: errors.customer_phone?.[0] ?? null,
+            };
             queueSubmitError.value = getQueueErrorMessage(requestError);
         }
     } finally {

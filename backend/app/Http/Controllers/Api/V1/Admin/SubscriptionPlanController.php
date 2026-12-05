@@ -21,6 +21,7 @@ class SubscriptionPlanController extends Controller
         foreach ($request->validated('limits', []) as $limit) {
             $plan->limits()->create($limit);
         }
+
         return response()->json(['success' => true, 'data' => $plan->load('limits')], 201);
     }
 
@@ -33,6 +34,7 @@ class SubscriptionPlanController extends Controller
                 $plan->limits()->create($limit);
             }
         }
+
         return response()->json(['success' => true, 'data' => $plan->fresh('limits')]);
     }
 
@@ -41,10 +43,12 @@ class SubscriptionPlanController extends Controller
         if ($plan->subscriptions()->exists() || $plan->payments()->exists()) {
             $plan->is_active = false;
             $plan->save();
+
             return response()->json(['success' => true, 'message' => 'Paket dinonaktifkan karena sudah memiliki riwayat.']);
         }
 
         $plan->delete();
+
         return response()->noContent();
     }
 }

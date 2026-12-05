@@ -16,6 +16,7 @@ class MerchantNotificationController extends Controller
         $user = $this->actor($request);
         $notifications = MerchantNotification::query()->with('store')->where('recipient_user_id', $user->id)
             ->orderByDesc('sent_at')->paginate(20);
+
         return MerchantNotificationResource::collection($notifications)->additional([
             'unread_count' => MerchantNotification::query()->where('recipient_user_id', $user->id)->whereNull('read_at')->count(),
         ]);
@@ -25,6 +26,7 @@ class MerchantNotificationController extends Controller
     {
         $user = $this->actor($request);
         $target = MerchantNotification::query()->where('recipient_user_id', $user->id)->findOrFail($notification);
+
         return MerchantNotificationResource::make($service->markRead($target, $user));
     }
 
@@ -32,6 +34,7 @@ class MerchantNotificationController extends Controller
     {
         $user = $request->user();
         abort_unless($user instanceof User && $user->role === 'merchant', 403);
+
         return $user;
     }
 }

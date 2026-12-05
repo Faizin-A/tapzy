@@ -24,14 +24,21 @@ class MerchantAccountController extends Controller
             'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
         ]);
         $query = User::withTrashed()->with('store')->where('role', 'merchant');
-        if (($validated['store_id'] ?? null) !== null) $query->where('store_id', $validated['store_id']);
-        if (($validated['status'] ?? 'active') === 'active') $query->whereNull('deleted_at');
-        if (($validated['status'] ?? 'active') === 'archived') $query->whereNotNull('deleted_at');
+        if (($validated['store_id'] ?? null) !== null) {
+            $query->where('store_id', $validated['store_id']);
+        }
+        if (($validated['status'] ?? 'active') === 'active') {
+            $query->whereNull('deleted_at');
+        }
+        if (($validated['status'] ?? 'active') === 'archived') {
+            $query->whereNotNull('deleted_at');
+        }
         if (($validated['search'] ?? '') !== '') {
             $term = $validated['search'];
             $query->where(fn ($q) => $q->where('name', 'like', "%{$term}%")
                 ->orWhere('username', 'like', "%{$term}%")->orWhere('email', 'like', "%{$term}%"));
         }
+
         return MerchantAccountResource::collection($query->orderBy('store_id')->orderByDesc('is_primary')->orderBy('id')
             ->paginate($validated['per_page'] ?? 20)->withQueryString());
     }
@@ -39,6 +46,7 @@ class MerchantAccountController extends Controller
     public function store(StoreMerchantRequest $request)
     {
         $merchant = $this->service->create($request->validated(), $this->actor($request), $request->ip(), $request->userAgent());
+
         return MerchantAccountResource::make($merchant)->response()->setStatusCode(201);
     }
 
@@ -46,6 +54,7 @@ class MerchantAccountController extends Controller
     {
         $target = User::withTrashed()->with('store')->where('role', 'merchant')->findOrFail($merchant);
         $this->actor($request);
+
         return MerchantAccountResource::make($target);
     }
 
@@ -53,6 +62,7 @@ class MerchantAccountController extends Controller
     {
         $target = User::withTrashed()->where('role', 'merchant')->findOrFail($merchant);
         $actor = $this->actor($request);
+
         return MerchantAccountResource::make($this->service->update($target, $request->validated(), $actor, $request->ip(), $request->userAgent()));
     }
 
@@ -61,6 +71,7 @@ class MerchantAccountController extends Controller
         $validated = $request->validate(['is_active' => ['required', 'boolean']]);
         $target = User::withTrashed()->where('role', 'merchant')->findOrFail($merchant);
         $actor = $this->actor($request);
+
         return MerchantAccountResource::make($this->service->setActive($target, (bool) $validated['is_active'], $actor, $request->ip(), $request->userAgent()));
     }
 
@@ -68,6 +79,7 @@ class MerchantAccountController extends Controller
     {
         $target = User::query()->where('role', 'merchant')->findOrFail($merchant);
         $actor = $this->actor($request);
+
         return MerchantAccountResource::make($this->service->promotePrimary($target, $actor, $request->ip(), $request->userAgent()));
     }
 
@@ -76,6 +88,7 @@ class MerchantAccountController extends Controller
         $target = User::query()->where('role', 'merchant')->findOrFail($merchant);
         $actor = $this->actor($request);
         $this->service->resetPassword($target, $request->validated('password'), $actor, $request->ip(), $request->userAgent());
+
         return response()->json(['success' => true, 'message' => 'Password merchant berhasil direset. Semua sesi merchant lama telah dicabut.']);
     }
 
@@ -84,6 +97,7 @@ class MerchantAccountController extends Controller
         $target = User::withTrashed()->where('role', 'merchant')->findOrFail($merchant);
         $actor = $this->actor($request);
         $this->service->permanentlyDeleteIfUnreferenced($target, $actor, $request->ip(), $request->userAgent());
+
         return response()->noContent();
     }
 
@@ -91,6 +105,7 @@ class MerchantAccountController extends Controller
     {
         $user = $request->user();
         abort_unless($user instanceof User && $user->role === 'super_admin', 403);
+
         return $user;
     }
 }

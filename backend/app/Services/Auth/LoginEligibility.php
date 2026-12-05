@@ -15,10 +15,9 @@ class LoginEligibility
 
         return match ($user->role) {
             'super_admin' => $user->store_id === null,
-            'merchant' => $user->store_id !== null && Store::query()
+            'merchant' => $user->canAuthenticate() && $user->store_id !== null && Store::query()
                 ->whereKey($user->store_id)
                 ->where('is_active', true)
-                ->notExpired()
                 ->exists(),
             default => false,
         };

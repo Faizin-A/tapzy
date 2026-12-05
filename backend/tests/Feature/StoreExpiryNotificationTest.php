@@ -6,8 +6,9 @@ use App\Models\MerchantNotification;
 use App\Models\Store;
 use App\Models\User;
 use App\Services\Notification\StoreExpiryWarningService;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
 class StoreExpiryNotificationTest extends TestCase
@@ -17,8 +18,8 @@ class StoreExpiryNotificationTest extends TestCase
     public function test_warning_is_persisted_once_for_primary_merchant_and_can_be_marked_read(): void
     {
         $store = Store::query()->create(['name' => 'Expiring Shop', 'slug' => 'expiring-shop', 'is_active' => true, 'expires_at' => now()->addDays(14)]);
-        $primary = User::factory()->merchant($store)->create(['is_primary' => true]);
-        $secondary = User::factory()->merchant($store)->create(['is_primary' => false]);
+        $primary = User::factory()->merchant($store)->primary()->create();
+        $secondary = User::factory()->merchant($store)->primary(false)->create();
         $admin = User::factory()->superAdmin()->create();
         $service = app(StoreExpiryWarningService::class);
 
@@ -38,14 +39,14 @@ class StoreExpiryNotificationTest extends TestCase
         $store = Store::query()->create(['name' => 'No Primary Shop', 'slug' => 'no-primary-shop', 'is_active' => true, 'expires_at' => now()->addDays(60)]);
         $admin = User::factory()->superAdmin()->create();
 
-        $this->expectException(\Illuminate\Validation\ValidationException::class);
+        $this->expectException(ValidationException::class);
         app(StoreExpiryWarningService::class)->send($store, $admin);
     }
 
     public function test_expiry_warning_is_not_sent_to_an_arbitrary_merchant_when_no_primary_exists(): void
     {
         $store = Store::query()->create(['name' => 'No Primary Shop', 'slug' => 'no-primary-in-threshold', 'is_active' => true, 'expires_at' => now()->addDays(14)]);
-        $secondary = User::factory()->merchant($store)->create(['is_primary' => false]);
+        $secondary = User::factory()->merchant($store)->primary(false)->create();
         $admin = User::factory()->superAdmin()->create();
 
         $this->adminRequest($admin)->postJson("/api/v1/admin/stores/{$store->id}/expiry-warning")
@@ -60,8 +61,8 @@ class StoreExpiryNotificationTest extends TestCase
     public function test_admin_warning_endpoint_persists_and_merchant_inbox_is_recipient_scoped(): void
     {
         $store = Store::query()->create(['name' => 'Inbox Shop', 'slug' => 'inbox-shop', 'is_active' => true, 'expires_at' => now()->addDays(12)]);
-        $primary = User::factory()->merchant($store)->create(['is_primary' => true]);
-        $other = User::factory()->merchant($store)->create(['is_primary' => false]);
+        $primary = User::factory()->merchant($store)->primary()->create();
+        $other = User::factory()->merchant($store)->primary(false)->create();
         $admin = User::factory()->superAdmin()->create();
 
         $this->adminRequest($admin)->postJson("/api/v1/admin/stores/{$store->id}/expiry-warning")
@@ -80,6 +81,7 @@ class StoreExpiryNotificationTest extends TestCase
     {
         Auth::forgetGuards();
         app('session')->forgetDrivers();
+
         return $this->withHeaders(['Origin' => 'http://localhost:3000', 'Referer' => 'http://localhost:3000/'])
             ->withSession(['auth_session_generation' => 1])->actingAs($admin, 'web');
     }
@@ -88,6 +90,7 @@ class StoreExpiryNotificationTest extends TestCase
     {
         Auth::forgetGuards();
         app('session')->forgetDrivers();
+
         return $this->withHeaders(['Origin' => 'http://localhost:3000', 'Referer' => 'http://localhost:3000/'])
             ->withSession(['auth_session_generation' => 1])->actingAs($merchant, 'web');
     }

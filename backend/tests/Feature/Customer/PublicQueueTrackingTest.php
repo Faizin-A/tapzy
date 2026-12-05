@@ -174,6 +174,46 @@ class PublicQueueTrackingTest extends TestCase
             ->assertJsonPath('data.queue_number', 2);
     }
 
+    public function test_public_queue_list_does_not_disclose_other_customers_names(): void
+    {
+        $store = $this->createStore();
+        $session = $this->createSession($store->id, lastQueueNumber: 3);
+        $customerToken = $this->token();
+        $this->insertQueue($store->id, $session->id, 1, 'waiting', customerName: 'Nama Pelanggan Lain');
+        $this->insertQueue($store->id, $session->id, 2, 'waiting', token: $customerToken, customerName: 'Nama Pemilik Token');
+        $this->insertQueue($store->id, $session->id, 3, 'waiting', customerName: 'Nama Lain Lagi');
+
+        $this->getJson("/api/v1/public/queues/{$customerToken}")
+            ->assertOk()
+            ->assertJsonPath('data.queue_number', 2)
+            ->assertJsonPath('data.queue_list.0.formatted_number', 'A-001')
+            ->assertJsonPath('data.queue_list.0.customer_name', null)
+            ->assertJsonPath('data.queue_list.1.customer_name', 'Nama Pemilik Token')
+            ->assertJsonPath('data.queue_list.2.customer_name', null)
+            ->assertJsonMissing(['customer_name' => 'Nama Pelanggan Lain'])
+            ->assertJsonMissing(['customer_name' => 'Nama Lain Lagi']);
+    }
+
+    public function test_public_queue_list_does_not_disclose_other_customers_names(): void
+    {
+        $store = $this->createStore();
+        $session = $this->createSession($store->id, lastQueueNumber: 3);
+        $customerToken = $this->token();
+        $this->insertQueue($store->id, $session->id, 1, 'waiting', customerName: 'Nama Pelanggan Lain', token: $this->token());
+        $this->insertQueue($store->id, $session->id, 2, 'waiting', customerName: 'Nama Pemilik Token', token: $customerToken);
+        $this->insertQueue($store->id, $session->id, 3, 'waiting', customerName: 'Nama Lain Lagi', token: $this->token());
+
+        $this->getJson("/api/v1/public/queues/{$customerToken}")
+            ->assertOk()
+            ->assertJsonPath('data.queue_number', 2)
+            ->assertJsonPath('data.queue_list.0.formatted_number', 'A-001')
+            ->assertJsonPath('data.queue_list.0.customer_name', null)
+            ->assertJsonPath('data.queue_list.1.customer_name', 'Nama Pemilik Token')
+            ->assertJsonPath('data.queue_list.2.customer_name', null)
+            ->assertJsonMissing(['customer_name' => 'Nama Pelanggan Lain'])
+            ->assertJsonMissing(['customer_name' => 'Nama Lain Lagi']);
+    }
+
     public function test_returns_all_queue_statuses_unchanged(): void
     {
         $store = $this->createStore();

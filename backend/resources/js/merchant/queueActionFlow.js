@@ -18,11 +18,12 @@ export function createQueueActions({ handlers, refresh, onPending, onIdle, onSuc
             onPending?.(queue, key);
 
             try {
-                await handler(queue.id);
-                const message = queueActionSuccessMessage(key, queue);
-                onSuccess?.(message);
+                const data = await handler(queue.id);
+                const resolvedQueue = data?.formatted_number ? data : queue;
+                const message = queueActionSuccessMessage(key, resolvedQueue);
+                onSuccess?.(message, data, key, queue);
                 await refresh();
-                return { status: 'success', message };
+                return { status: 'success', message, data };
             } catch (error) {
                 onError?.(error);
                 return { status: 'error', error };

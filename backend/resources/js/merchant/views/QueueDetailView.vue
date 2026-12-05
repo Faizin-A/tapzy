@@ -26,9 +26,9 @@
         <template v-else-if="queue">
             <p v-if="loadError" role="alert" class="mb-3 rounded-2xl border border-brand-200 bg-brand-50 p-3 text-sm text-brand-700">{{ loadError }}</p>
 
-            <QueueDetailPanel :queue="queue" :store-name="storeName" />
+            <QueueDetailPanel :queue="queue" :store-name="storeName" :payment-updating="paymentUpdating" @update-payment="updatePaymentStatus" />
 
-            <div v-if="actions.length" class="mt-4 flex flex-wrap gap-2">
+            <div v-if="actions.length || (['called', 'in_service'].includes(queue.status) && audioSupported)" class="mt-4 flex flex-wrap gap-2">
                 <button
                     v-for="action in actions"
                     :key="action.key"
@@ -40,6 +40,17 @@
                     @click="perform(action.key)"
                 >
                     {{ pendingAction === action.key ? 'Memproses...' : action.label }}
+                </button>
+                <button
+                    v-if="['called', 'in_service'].includes(queue.status) && audioSupported"
+                    type="button"
+                    class="inline-flex items-center gap-1.5 rounded-xl bg-brand-600 px-4 py-3 text-xs font-extrabold uppercase tracking-wide text-white transition-colors hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-50"
+                    :disabled="actionLoading || announcing"
+                    :aria-busy="announcing"
+                    @click="replayVoice"
+                >
+                    <AppIcon name="volume-on" size="xs" />
+                    {{ announcing ? 'Memanggil suara...' : 'Panggil lagi' }}
                 </button>
                 <a
                     v-if="whatsAppLink"
@@ -67,15 +78,16 @@
 </template>
 
 <script setup>
-import { computed, reactive, ref } from 'vue';
+import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { callQueue, cancelQueue, completeQueue, errorMessage, getQueue, skipQueue, startQueue } from '../api';
+import { callQueue, cancelQueue, completeQueue, errorMessage, getQueue, skipQueue, startQueue, updateQueueOrderPayment } from '../api';
 import AppIcon from '../components/AppIcon.vue';
 import ConfirmDialog from '../components/ConfirmDialog.vue';
 import QueueDetailPanel from '../components/QueueDetailPanel.vue';
 import { useMerchantContext } from '../composables/useMerchantContext';
 import { useQueueRealtimeRefresh } from '../composables/useQueueRealtimeRefresh';
 import { createQueueActions } from '../queueActionFlow';
+import { announceQueue, isAudioSupported, isSoundEnabled, subscribeAnnouncerState, unlockAudio } from '../queueAnnouncer';
 import { queueActionClass, queueActions } from '../queueDisplay';
 import { useToast } from '../toast';
 import { normalizeWhatsAppNumber, whatsappUrl } from '../whatsapp';
@@ -89,7 +101,11 @@ const loading = ref(true);
 const loadError = ref('');
 const actionLoading = ref(false);
 const pendingAction = ref(null);
+const paymentUpdating = ref(false);
 const confirmState = reactive({ open: false, key: '' });
+const audioSupported = isAudioSupported();
+const announcing = ref(false);
+let unsubscribeAnnouncer = null;
 const actions = computed(() => queueActions(queue.value?.status));
 const whatsAppLink = computed(() => {
     if (!queue.value?.customer_phone || !normalizeWhatsAppNumber(queue.value.customer_phone)) {
@@ -121,9 +137,12 @@ const queueActionsFlow = createQueueActions({
         actionLoading.value = false;
         pendingAction.value = null;
     },
-    onSuccess: (message) => {
+    onSuccess: (message, data, key, target) => {
         toast.success(message);
         refreshContext({ silent: true });
+        if (isSoundEnabled() && key === 'call') {
+            announceQueue(data?.formatted_number ? data : target);
+        }
     },
     onError: (exception) => {
         toast.error(errorMessage(exception));
@@ -152,6 +171,10 @@ function perform(key) {
         return;
     }
 
+    if (key === 'call' && isSoundEnabled()) {
+        unlockAudio();
+    }
+
     queueActionsFlow.run(queue.value, key);
 }
 
@@ -165,4 +188,34 @@ function runConfirmed() {
     closeConfirm();
     if (key && queue.value) queueActionsFlow.run(queue.value, key);
 }
+
+function replayVoice() {
+    if (!queue.value || announcing.value) return;
+    unlockAudio();
+    announceQueue(queue.value, { force: true, waitIfBusy: true });
+}
+
+async function updatePaymentStatus(targetQueue, paymentStatus) {
+    if (!targetQueue?.id || paymentUpdating.value) return;
+    paymentUpdating.value = true;
+    try {
+        await updateQueueOrderPayment(targetQueue.id, paymentStatus);
+        toast.success(paymentStatus === 'paid' ? 'Pesanan ditandai sudah dibayar.' : 'Pesanan ditandai belum dibayar.');
+        await load();
+    } catch (exception) {
+        toast.error(errorMessage(exception));
+    } finally {
+        paymentUpdating.value = false;
+    }
+}
+
+onMounted(() => {
+    unsubscribeAnnouncer = subscribeAnnouncerState((state) => {
+        announcing.value = state;
+    });
+});
+
+onUnmounted(() => {
+    unsubscribeAnnouncer?.();
+});
 </script>

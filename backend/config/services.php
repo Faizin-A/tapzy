@@ -35,4 +35,18 @@ return [
         ],
     ],
 
+    'tapzy' => [
+        'activation_pepper' => env('TAPZY_ACTIVATION_PEPPER'),
+        'merchant_activation_pepper' => env('TAPZY_MERCHANT_ACTIVATION_PEPPER'),
+        'recovery_pepper' => env('TAPZY_RECOVERY_PEPPER'),
+        'artifact_key_id' => env('TAPZY_ARTIFACT_KEY_ID', 'local-default'),
+        'artifact_key' => env('TAPZY_ARTIFACT_KEY'),
+    ],
+
+    'tts' => [
+        'binary' => env('TAPZY_TTS_BINARY') ?: base_path('tts/.venv/bin/edge-tts'),
+        'voice' => env('TAPZY_TTS_VOICE', 'id-ID-GadisNeural'),
+        'cache_retention_days' => max(1, (int) env('TAPZY_TTS_CACHE_RETENTION_DAYS', 30)),
+    ],
+
 ];

@@ -7,6 +7,8 @@ use App\Models\Order;
 use App\Models\Queue;
 use App\Models\QueueSession;
 use App\Models\Store;
+use App\Models\User;
+use App\Services\Audit\AuditLogService;
 use App\Support\TenantContext;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
@@ -14,6 +16,8 @@ use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
 class QueueManagementService
 {
+    public function __construct(private readonly AuditLogService $auditLogService) {}
+
     private const ACTIVE_STATUSES = ['waiting', 'called', 'in_service', 'skipped'];
 
     private const COMPLETED_STATUSES = ['completed', 'cancelled'];
@@ -70,13 +74,25 @@ class QueueManagementService
                 ->where('store_id', $store->id)
                 ->where('queue_session_id', $session->id)
                 ->where('status', 'waiting')
+                ->whereDoesntHave('order', fn ($query) => $query->where('payment_status', 'unpaid'))
                 ->orderBy('queue_number')
                 ->lockForUpdate()
                 ->first();
 
             if ($queue === null) {
-                throw new ConflictHttpException('Tidak ada antrean yang menunggu.');
+                $hasUnpaid = Queue::query()
+                    ->where('store_id', $store->id)
+                    ->where('queue_session_id', $session->id)
+                    ->where('status', 'waiting')
+                    ->whereHas('order', fn ($query) => $query->where('payment_status', 'unpaid'))
+                    ->exists();
+
+                throw new ConflictHttpException($hasUnpaid
+                    ? 'Tidak ada antrean yang sudah dibayar. Tandai sudah bayar terlebih dahulu.'
+                    : 'Tidak ada antrean yang menunggu.');
             }
+
+            $this->ensureOrderPaid($queue);
 
             return $this->applyTransition($queue, 'in_service');
         });
@@ -95,6 +111,8 @@ class QueueManagementService
             if (! in_array($lockedQueue->status, ['waiting', 'skipped'], true)) {
                 throw new ConflictHttpException('Transisi status antrean tidak diperbolehkan.');
             }
+
+            $this->ensureOrderPaid($lockedQueue);
 
             if (Queue::query()
                 ->where('store_id', $store->id)
@@ -126,6 +144,8 @@ class QueueManagementService
             if (! in_array($lockedQueue->status, ['called', 'waiting', 'skipped'], true)) {
                 throw new ConflictHttpException('Hanya antrean yang dipanggil atau menunggu yang dapat mulai dilayani.');
             }
+
+            $this->ensureOrderPaid($lockedQueue);
 
             if (Queue::query()
                 ->where('store_id', $store->id)
@@ -164,6 +184,8 @@ class QueueManagementService
                 throw new ConflictHttpException('Hanya antrean yang sedang dilayani yang dapat diselesaikan.');
             }
 
+            $this->ensureOrderPaid($lockedQueue);
+
             $order = Order::query()
                 ->where('store_id', $store->id)
                 ->where('queue_id', $lockedQueue->id)
@@ -184,6 +206,70 @@ class QueueManagementService
         });
 
         QueueChanged::dispatchForStore($store, 'queue.completed');
+
+        return $result;
+    }
+
+    public function updateOrderPaymentStatus(
+        Store $store,
+        Queue $queue,
+        string $paymentStatus,
+        User $actor,
+        ?string $ipAddress = null,
+        ?string $userAgent = null,
+    ): Queue {
+        $result = DB::transaction(function () use ($store, $queue, $paymentStatus, $actor, $ipAddress, $userAgent): Queue {
+            $session = $this->activeSession($store);
+            if ($session === null || (int) $queue->store_id !== (int) $store->id) {
+                abort(404);
+            }
+
+            $lockedQueue = Queue::query()
+                ->whereKey($queue->id)
+                ->where('store_id', $store->id)
+                ->where('queue_session_id', $session->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+            $order = $lockedQueue->order()->lockForUpdate()->first();
+
+            if ($order === null) {
+                throw new ConflictHttpException('Antrean ini belum memiliki pesanan.');
+            }
+
+            if ($order->status === 'cancelled') {
+                throw new ConflictHttpException('Status pembayaran pesanan yang dibatalkan tidak dapat diubah.');
+            }
+
+            $previousStatus = (string) $order->payment_status;
+            if ($previousStatus === $paymentStatus) {
+                return $lockedQueue->fresh('order.items');
+            }
+
+            $oldValues = [
+                'payment_status' => $previousStatus,
+                'paid_at' => $order->paid_at?->utc()->toIso8601String(),
+            ];
+            $order->payment_status = $paymentStatus;
+            $order->paid_at = $paymentStatus === 'paid' ? now() : null;
+            $order->save();
+
+            $this->auditLogService->recordOrderPaymentStatus(
+                (int) $store->id,
+                (int) $lockedQueue->id,
+                $actor,
+                $oldValues,
+                [
+                    'payment_status' => $paymentStatus,
+                    'paid_at' => $order->paid_at?->utc()->toIso8601String(),
+                ],
+                $ipAddress,
+                $userAgent,
+            );
+
+            return $lockedQueue->fresh('order.items');
+        });
+
+        QueueChanged::dispatchForStore($store, 'order.payment_status_updated');
 
         return $result;
     }
@@ -266,5 +352,13 @@ class QueueManagementService
             ->where('queue_session_id', $session->id)
             ->lockForUpdate()
             ->firstOrFail();
+    }
+
+    private function ensureOrderPaid(Queue $queue): void
+    {
+        $order = $queue->order()->lockForUpdate()->first();
+        if ($order !== null && $order->payment_status !== 'paid') {
+            throw new ConflictHttpException('Pesanan belum dibayar. Tandai sudah bayar terlebih dahulu.');
+        }
     }
 }

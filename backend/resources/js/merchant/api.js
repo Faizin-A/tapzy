@@ -81,6 +81,10 @@ export async function createManualQueue(payload, idempotencyKey) {
     return (await api.post('/merchant/queues/manual', payload, { headers: { 'Idempotency-Key': idempotencyKey } })).data.data;
 }
 export async function getQueue(id) { return (await api.get(`/merchant/queues/${id}`)).data.data; }
+export async function updateQueueOrderPayment(id, paymentStatus) {
+    await axios.get('/sanctum/csrf-cookie', { withCredentials: true });
+    return (await api.patch(`/merchant/queues/${id}/order-payment`, { payment_status: paymentStatus })).data.data;
+}
 export async function callNextQueue() { await axios.get('/sanctum/csrf-cookie', { withCredentials: true }); return (await api.post('/merchant/queues/next/call')).data.data; }
 export async function callQueue(id) { await axios.get('/sanctum/csrf-cookie', { withCredentials: true }); return (await api.post(`/merchant/queues/${id}/call`)).data.data; }
 export async function startQueue(id) { await axios.get('/sanctum/csrf-cookie', { withCredentials: true }); return (await api.post(`/merchant/queues/${id}/start`)).data.data; }
@@ -89,10 +93,22 @@ export async function cancelQueue(id) { await axios.get('/sanctum/csrf-cookie', 
 export async function completeQueue(id) { await axios.get('/sanctum/csrf-cookie', { withCredentials: true }); return (await api.post(`/merchant/queues/${id}/complete`)).data.data; }
 export function errorMessage(error) {
     if (error?.response?.status === 401) return 'Sesi login berakhir. Silakan login kembali.';
-    if (error?.response?.status === 403) return 'Akses dashboard merchant tidak tersedia.';
+    if (error?.response?.status === 403) {
+        const message = error.response.data?.message ?? '';
+        if (message.toLowerCase().includes('subscription')) {
+            return 'Subscription toko belum aktif atau sudah tidak berlaku. Periksa halaman subscription.';
+        }
+        if (message.toLowerCase().includes('toko')) {
+            return 'Toko tidak aktif atau akses toko tidak tersedia.';
+        }
+
+        return 'Akses dashboard merchant tidak tersedia.';
+    }
     if (error?.response?.status === 422) return 'Periksa kembali data yang diisi.';
     if (error?.response?.status === 409) return error?.response?.data?.message ?? 'Operasi sesi antrean tidak dapat dilakukan saat ini.';
     if (error?.response?.status === 404) return 'Antrean tidak ditemukan atau sudah tidak tersedia.';
+    if (error?.response?.status >= 500) return 'Server sedang mengalami gangguan. Coba lagi beberapa saat.';
+    if (!error?.response) return 'Tidak dapat terhubung ke server. Periksa koneksi lalu coba lagi.';
     return error?.response?.data?.message ?? 'Terjadi kesalahan. Silakan coba lagi.';
 }
 export default api;
@@ -101,6 +117,7 @@ export async function listNfcCards(params = {}) { return (await api.get('/mercha
 export async function getNfcCard(id) { return (await api.get(`/merchant/nfc-cards/${id}`)).data.data; }
 export async function getNfcCardQr(id) { return (await api.get(`/merchant/nfc-cards/${id}/qr`)).data.data; }
 export async function listSubscriptionPlans() { return (await api.get('/merchant/subscription/plans')).data; }
+export async function loadSubscription() { return (await api.get('/merchant/subscription')).data.data; }
 export async function createSubscriptionPayment(payload) { return (await api.post('/merchant/subscription/payments', payload)).data.data; }
 export async function uploadSubscriptionProof(id, formData) { return (await api.post(`/merchant/subscription/payments/${id}/proof`, formData)).data.data; }
 export async function listSubscriptionPayments(params = {}) { return (await api.get('/merchant/subscription/payments', { params })).data; }

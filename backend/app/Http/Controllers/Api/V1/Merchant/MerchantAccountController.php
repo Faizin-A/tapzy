@@ -41,6 +41,7 @@ class MerchantAccountController extends Controller
         }
 
         $audit->recordMerchant(AuditLogService::MERCHANT_UPDATED, $user, $user, $before, $audit->merchantSnapshot($user), $request->ip(), $request->userAgent());
+
         return response()->json(['success' => true, 'data' => $this->safeUser($user)]);
     }
 
@@ -59,6 +60,7 @@ class MerchantAccountController extends Controller
     {
         $user = $request->user();
         abort_unless($user instanceof User && $user->role === 'merchant', 403);
+
         return $user;
     }
 }

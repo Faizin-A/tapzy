@@ -2,9 +2,9 @@
     <div class="min-h-screen bg-canvas text-ink">
         <aside class="fixed inset-y-0 left-0 z-40 hidden w-72 flex-col border-r border-line bg-white px-4 py-5 lg:flex">
             <RouterLink :to="{ name: 'admin-dashboard' }" class="flex items-center gap-3 rounded-2xl px-3 py-2">
-                <span class="flex h-10 w-10 items-center justify-center rounded-2xl bg-brand-gradient text-sm font-extrabold text-white shadow-card">TZ</span>
+                <span class="flex h-10 w-10 items-center justify-center rounded-xl bg-ink text-sm font-medium text-white">TZ</span>
                 <span>
-                    <span class="block text-sm font-extrabold tracking-[0.18em] text-brand-600">TAPZY</span>
+                    <span class="block text-sm font-semibold text-ink">TAPZY</span>
                     <span class="block text-xs font-medium text-muted">Super Admin</span>
                 </span>
             </RouterLink>
@@ -54,8 +54,8 @@
                             </svg>
                         </button>
                         <RouterLink :to="{ name: 'admin-dashboard' }" class="flex items-center gap-2 lg:hidden">
-                            <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-gradient text-xs font-extrabold text-white">TZ</span>
-                            <span class="text-sm font-extrabold tracking-[0.16em] text-brand-600">TAPZY</span>
+                            <span class="flex h-9 w-9 items-center justify-center rounded-lg bg-ink text-xs font-medium text-white">TZ</span>
+                            <span class="text-sm font-semibold text-ink">TAPZY</span>
                         </RouterLink>
                         <div class="hidden lg:block">
                             <p class="text-xs font-bold uppercase tracking-wide text-muted">Super Admin</p>
@@ -83,9 +83,9 @@
             <aside class="absolute left-0 top-0 flex h-full w-80 max-w-[85vw] flex-col border-r border-line bg-white px-4 py-5 shadow-float">
                 <div class="flex items-center justify-between gap-3">
                     <RouterLink :to="{ name: 'admin-dashboard' }" class="flex items-center gap-3" @click="drawerOpen = false">
-                        <span class="flex h-10 w-10 items-center justify-center rounded-2xl bg-brand-gradient text-sm font-extrabold text-white">TZ</span>
+                        <span class="flex h-10 w-10 items-center justify-center rounded-xl bg-ink text-sm font-medium text-white">TZ</span>
                         <span>
-                            <span class="block text-sm font-extrabold tracking-[0.18em] text-brand-600">TAPZY</span>
+                            <span class="block text-sm font-semibold text-ink">TAPZY</span>
                             <span class="block text-xs font-medium text-muted">Super Admin</span>
                         </span>
                     </RouterLink>
@@ -169,9 +169,3 @@ async function signOut() {
     }
 }
 </script>
-
-<style scoped>
-.bg-brand-gradient {
-    background: linear-gradient(135deg, #1769F5, #16C5E8);
-}
-</style>

@@ -91,7 +91,22 @@
                 <span class="text-sm text-muted">Total</span>
                 <span class="text-xl font-extrabold tracking-tight text-ink">{{ formatCurrency(queue.order.total_price) }}</span>
             </div>
-            <p class="mt-1 text-right text-[0.6875rem] text-muted">Pembayaran dilakukan langsung ke merchant.</p>
+            <div class="mt-3 flex flex-wrap items-center justify-between gap-2">
+                <span class="rounded-full px-3 py-1.5 text-xs font-extrabold" :class="queue.order.payment_status === 'paid' ? 'bg-success-100 text-success-800' : 'bg-warning-100 text-warning-800'">
+                    {{ queue.order.payment_status === 'paid' ? 'SUDAH BAYAR' : 'BELUM BAYAR' }}
+                </span>
+                <button
+                    type="button"
+                    class="min-h-[40px] rounded-lg px-3 py-2 text-xs font-extrabold transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+                    :class="queue.order.payment_status === 'paid' ? 'border border-warning-300 bg-warning-50 text-warning-800 hover:bg-warning-100' : 'bg-success-600 text-white hover:bg-success-700'"
+                    :disabled="paymentUpdating"
+                    @click="$emit('update-payment', queue, queue.order.payment_status === 'paid' ? 'unpaid' : 'paid')"
+                >
+                    {{ paymentUpdating ? 'Menyimpan...' : queue.order.payment_status === 'paid' ? 'Ubah ke BELUM BAYAR' : 'Tandai SUDAH BAYAR' }}
+                </button>
+            </div>
+            <p v-if="queue.order.paid_at" class="mt-1 text-right text-[0.6875rem] text-muted">Ditandai dibayar {{ formatDate(queue.order.paid_at) }}</p>
+            <p v-else class="mt-1 text-right text-[0.6875rem] text-muted">Pembayaran dilakukan langsung di kasir toko.</p>
         </section>
     </div>
 </template>
@@ -105,7 +120,10 @@ import { normalizeWhatsAppNumber, whatsappUrl } from '../whatsapp';
 const props = defineProps({
     queue: { type: Object, required: true },
     storeName: { type: String, default: '' },
+    paymentUpdating: { type: Boolean, default: false },
 });
+
+defineEmits(['update-payment']);
 
 const whatsAppMessage = ref('');
 const items = computed(() => props.queue.order?.items ?? []);

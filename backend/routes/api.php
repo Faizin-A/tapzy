@@ -1,21 +1,26 @@
 <?php
 
-use App\Http\Controllers\Api\V1\Admin\NfcCardController;
 use App\Http\Controllers\Api\V1\Admin\MerchantAccountController as AdminMerchantAccountController;
+use App\Http\Controllers\Api\V1\Admin\MerchantRecoveryController;
+use App\Http\Controllers\Api\V1\Admin\NfcCardController;
+use App\Http\Controllers\Api\V1\Admin\NfcInventoryController;
+use App\Http\Controllers\Api\V1\Admin\NfcReplacementController;
 use App\Http\Controllers\Api\V1\Admin\StoreController;
+use App\Http\Controllers\Api\V1\Admin\StoreExpiryWarningController;
 use App\Http\Controllers\Api\V1\Admin\SubscriptionController as AdminSubscriptionController;
 use App\Http\Controllers\Api\V1\Admin\SubscriptionPaymentController as AdminSubscriptionPaymentController;
 use App\Http\Controllers\Api\V1\Admin\SubscriptionPlanController as AdminSubscriptionPlanController;
-use App\Http\Controllers\Api\V1\Admin\StoreExpiryWarningController;
 use App\Http\Controllers\Api\V1\AuthController;
-use App\Http\Controllers\Api\V1\Merchant\NfcCardController as MerchantNfcCardController;
+use App\Http\Controllers\Api\V1\Merchant\ActivationController;
 use App\Http\Controllers\Api\V1\Merchant\DailyReportController as MerchantDailyReportController;
 use App\Http\Controllers\Api\V1\Merchant\DashboardController as MerchantDashboardController;
 use App\Http\Controllers\Api\V1\Merchant\MerchantAccountController;
 use App\Http\Controllers\Api\V1\Merchant\MerchantNotificationController;
+use App\Http\Controllers\Api\V1\Merchant\NfcCardController as MerchantNfcCardController;
 use App\Http\Controllers\Api\V1\Merchant\ProductController as MerchantProductController;
 use App\Http\Controllers\Api\V1\Merchant\QueueController as MerchantQueueController;
 use App\Http\Controllers\Api\V1\Merchant\QueueSessionController as MerchantQueueSessionController;
+use App\Http\Controllers\Api\V1\Merchant\RecoveryController;
 use App\Http\Controllers\Api\V1\Merchant\SubscriptionController as MerchantSubscriptionController;
 use App\Http\Controllers\Api\V1\PublicCustomer\PublicOrderController;
 use App\Http\Controllers\Api\V1\PublicCustomer\PublicQueueTrackingController;
@@ -35,7 +40,10 @@ Route::prefix('v1')->group(function () {
         ]);
     });
 
-    Route::middleware('throttle:auth-login')->post('/auth/login', [AuthController::class, 'login']);
+    Route::post('/auth/login', [AuthController::class, 'login']);
+    Route::middleware(['web', 'throttle:merchant-activation'])->post('/merchant/activation/{token}', [ActivationController::class, 'store'])
+        ->where('token', '[A-Za-z0-9]{40}');
+    Route::middleware('throttle:merchant-recovery-complete')->post('/merchant/recovery/complete', [RecoveryController::class, 'complete']);
 
     // Stage 3 — untouched: NFC/QR handshake, updates last_used_at.
     Route::middleware('throttle:nfc-resolve')
@@ -98,6 +106,7 @@ Route::prefix('v1')->group(function () {
             Route::post('/stores/{store}/nfc-cards', [NfcCardController::class, 'store'])->whereNumber('store');
             Route::get('/nfc-cards/{nfcCard}', [NfcCardController::class, 'show'])->whereNumber('nfcCard');
             Route::get('/nfc-cards/{nfcCard}/url', [NfcCardController::class, 'showUrl'])->whereNumber('nfcCard');
+            Route::post('/nfc-cards/{nfcCard}/activation-code', [NfcCardController::class, 'reissueActivationCode'])->whereNumber('nfcCard');
             Route::get('/nfc-cards/{nfcCard}/qr', [NfcCardController::class, 'qr'])->whereNumber('nfcCard');
             Route::patch('/nfc-cards/{nfcCard}', [NfcCardController::class, 'update'])->whereNumber('nfcCard');
             Route::patch('/nfc-cards/{nfcCard}/status', [NfcCardController::class, 'updateStatus'])->whereNumber('nfcCard');
@@ -128,6 +137,14 @@ Route::prefix('v1')->group(function () {
             Route::post('/subscription-payments/{payment}/approve', [AdminSubscriptionPaymentController::class, 'approve'])->whereNumber('payment');
             Route::post('/subscription-payments/{payment}/reject', [AdminSubscriptionPaymentController::class, 'reject'])->whereNumber('payment');
             Route::get('/subscription-payments/{payment}/proof', [AdminSubscriptionPaymentController::class, 'proof'])->whereNumber('payment');
+
+            Route::get('/nfc-inventory', [NfcInventoryController::class, 'index']);
+            Route::post('/nfc-inventory/import', [NfcInventoryController::class, 'import']);
+            Route::post('/nfc-cards/{card}/replace', [NfcReplacementController::class, 'store'])->whereNumber('card');
+            Route::get('/merchant-recovery-requests', [MerchantRecoveryController::class, 'index']);
+            Route::get('/merchant-recovery-requests/{recovery}', [MerchantRecoveryController::class, 'show'])->whereNumber('recovery');
+            Route::post('/merchant-recovery-requests/{recovery}/approve', [MerchantRecoveryController::class, 'approve'])->whereNumber('recovery');
+            Route::post('/merchant-recovery-requests/{recovery}/reject', [MerchantRecoveryController::class, 'reject'])->whereNumber('recovery');
         });
 
     Route::middleware('dashboard.merchant')
@@ -138,11 +155,35 @@ Route::prefix('v1')->group(function () {
             Route::patch('/profile', [MerchantDashboardController::class, 'updateProfile']);
             Route::get('/account', [MerchantAccountController::class, 'show']);
             Route::patch('/account', [MerchantAccountController::class, 'update']);
+            Route::post('/recovery-requests', [RecoveryController::class, 'request'])->middleware('throttle:merchant-recovery-request');
             Route::get('/notifications', [MerchantNotificationController::class, 'index']);
             Route::patch('/notifications/{notification}/read', [MerchantNotificationController::class, 'markRead'])->whereNumber('notification');
-            Route::get('/reports/daily', [MerchantDailyReportController::class, 'show']);
-            Route::get('/reports/daily/export', [MerchantDailyReportController::class, 'export']);
-            Route::get('/reports/daily/export/xlsx', [MerchantDailyReportController::class, 'exportExcel']);
+            Route::middleware('merchant.capability')->group(function () {
+                Route::get('/reports/daily', [MerchantDailyReportController::class, 'show']);
+                Route::get('/reports/daily/export', [MerchantDailyReportController::class, 'export']);
+                Route::get('/reports/daily/export/xlsx', [MerchantDailyReportController::class, 'exportExcel']);
+                Route::get('/queue-session', [MerchantQueueSessionController::class, 'show']);
+                Route::post('/queue-session', [MerchantQueueSessionController::class, 'open']);
+                Route::patch('/queue-session/close', [MerchantQueueSessionController::class, 'close']);
+                Route::post('/queue-session/reset', [MerchantQueueSessionController::class, 'reset']);
+                Route::get('/queues', [MerchantQueueController::class, 'index']);
+                Route::post('/queues/manual', [MerchantQueueController::class, 'storeManual']);
+                Route::post('/queues/next/call', [MerchantQueueController::class, 'callNext']);
+                Route::get('/queues/{queue}', [MerchantQueueController::class, 'show'])->whereNumber('queue');
+                Route::get('/queues/{queue}/announcement-audio', [MerchantQueueController::class, 'announcementAudio'])->whereNumber('queue');
+                Route::patch('/queues/{queue}/order-payment', [MerchantQueueController::class, 'updateOrderPayment'])->whereNumber('queue');
+                Route::post('/queues/{queue}/call', [MerchantQueueController::class, 'call'])->whereNumber('queue');
+                Route::post('/queues/{queue}/start', [MerchantQueueController::class, 'start'])->whereNumber('queue');
+                Route::post('/queues/{queue}/skip', [MerchantQueueController::class, 'skip'])->whereNumber('queue');
+                Route::post('/queues/{queue}/cancel', [MerchantQueueController::class, 'cancel'])->whereNumber('queue');
+                Route::post('/queues/{queue}/complete', [MerchantQueueController::class, 'complete'])->whereNumber('queue');
+                Route::get('/products', [MerchantProductController::class, 'index']);
+                Route::post('/products', [MerchantProductController::class, 'store']);
+                Route::get('/products/{product}', [MerchantProductController::class, 'show'])->whereNumber('product');
+                Route::patch('/products/{product}', [MerchantProductController::class, 'update'])->whereNumber('product');
+                Route::delete('/products/{product}', [MerchantProductController::class, 'destroy'])->whereNumber('product');
+                Route::patch('/products/{product}/status', [MerchantProductController::class, 'status'])->whereNumber('product');
+            });
 
             Route::get('/subscription', [MerchantSubscriptionController::class, 'show']);
             Route::get('/subscription/plans', [MerchantSubscriptionController::class, 'plans']);
@@ -150,25 +191,6 @@ Route::prefix('v1')->group(function () {
             Route::post('/subscription/payments/{payment}/proof', [MerchantSubscriptionController::class, 'uploadProof'])->whereNumber('payment');
             Route::get('/subscription/payments', [MerchantSubscriptionController::class, 'payments']);
             Route::post('/subscription/trial', [MerchantSubscriptionController::class, 'startTrial']);
-            Route::get('/queue-session', [MerchantQueueSessionController::class, 'show']);
-            Route::post('/queue-session', [MerchantQueueSessionController::class, 'open']);
-            Route::patch('/queue-session/close', [MerchantQueueSessionController::class, 'close']);
-            Route::post('/queue-session/reset', [MerchantQueueSessionController::class, 'reset']);
-            Route::get('/queues', [MerchantQueueController::class, 'index']);
-            Route::post('/queues/manual', [MerchantQueueController::class, 'storeManual']);
-            Route::post('/queues/next/call', [MerchantQueueController::class, 'callNext']);
-            Route::get('/queues/{queue}', [MerchantQueueController::class, 'show'])->whereNumber('queue');
-            Route::post('/queues/{queue}/call', [MerchantQueueController::class, 'call'])->whereNumber('queue');
-            Route::post('/queues/{queue}/start', [MerchantQueueController::class, 'start'])->whereNumber('queue');
-            Route::post('/queues/{queue}/skip', [MerchantQueueController::class, 'skip'])->whereNumber('queue');
-            Route::post('/queues/{queue}/cancel', [MerchantQueueController::class, 'cancel'])->whereNumber('queue');
-            Route::post('/queues/{queue}/complete', [MerchantQueueController::class, 'complete'])->whereNumber('queue');
-            Route::get('/products', [MerchantProductController::class, 'index']);
-            Route::post('/products', [MerchantProductController::class, 'store']);
-            Route::get('/products/{product}', [MerchantProductController::class, 'show'])->whereNumber('product');
-            Route::patch('/products/{product}', [MerchantProductController::class, 'update'])->whereNumber('product');
-            Route::delete('/products/{product}', [MerchantProductController::class, 'destroy'])->whereNumber('product');
-            Route::patch('/products/{product}/status', [MerchantProductController::class, 'status'])->whereNumber('product');
             Route::get('/nfc-cards', [MerchantNfcCardController::class, 'index']);
             Route::get('/nfc-cards/{nfcCard}', [MerchantNfcCardController::class, 'show'])->whereNumber('nfcCard');
             Route::get('/nfc-cards/{nfcCard}/qr', [MerchantNfcCardController::class, 'qr'])->whereNumber('nfcCard');

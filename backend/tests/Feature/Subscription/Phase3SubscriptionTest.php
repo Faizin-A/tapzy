@@ -3,9 +3,12 @@
 namespace Tests\Feature\Subscription;
 
 use App\Models\Store;
+use App\Models\SubscriptionPlan;
 use App\Models\User;
 use App\Services\Subscription\SubscriptionService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
@@ -28,8 +31,9 @@ class Phase3SubscriptionTest extends TestCase
         $subscription = $service->startTrial($store, $superAdmin);
         $this->assertSame('trialing', $subscription->status);
         $this->assertTrue($service->canOperate($store));
+        $storeExpiry = $store->fresh()->expires_at;
 
-        $plan = \App\Models\SubscriptionPlan::create([
+        $plan = SubscriptionPlan::create([
             'code' => 'basic',
             'name' => 'Basic',
             'billing_period' => 'monthly',
@@ -47,7 +51,7 @@ class Phase3SubscriptionTest extends TestCase
         $this->assertSame($payment->id, $replay->id);
 
         Storage::fake('local');
-        $file = \Illuminate\Http\UploadedFile::fake()->create('proof.pdf', 100, 'application/pdf');
+        $file = UploadedFile::fake()->create('proof.pdf', 100, 'application/pdf');
         $path = $file->store('subscription-proofs/'.$store->id, 'local');
         $submitted = $service->submitProof($payment, 'local', $path, $merchant);
         $this->assertSame('submitted', $submitted->status);
@@ -56,21 +60,54 @@ class Phase3SubscriptionTest extends TestCase
         $this->assertSame('approved', $approved->status);
         $this->assertSame('active', $approved->subscription->status);
         $this->assertTrue($service->canOperate($store));
+        $this->assertEquals($storeExpiry, $store->fresh()->expires_at);
 
         $secondPayment = $service->createPaymentRequest($store, $plan, 'monthly', $merchant, 'idem-2');
         Storage::fake('local');
-        $path2 = \Illuminate\Http\UploadedFile::fake()->create('proof2.pdf', 100, 'application/pdf')->store('subscription-proofs/'.$store->id, 'local');
+        $path2 = UploadedFile::fake()->create('proof2.pdf', 100, 'application/pdf')->store('subscription-proofs/'.$store->id, 'local');
         $submitted2 = $service->submitProof($secondPayment, 'local', $path2, $merchant);
         $rejected = $service->rejectPayment($submitted2, 'Nominal tidak sesuai', $superAdmin);
         $this->assertSame('rejected', $rejected->status);
         $this->assertSame('Nominal tidak sesuai', $rejected->rejection_reason);
     }
 
+    public function test_payment_approval_does_not_reactivate_manual_store_deactivation_or_overwrite_store_expiry(): void
+    {
+        [$store, $merchant] = $this->merchantFixture('manual-store-state');
+        $superAdmin = $this->superAdminFixture();
+        $service = app(SubscriptionService::class);
+        $originalExpiry = $store->fresh()->expires_at;
+        $store->is_active = false;
+        $store->save();
+
+        $plan = SubscriptionPlan::create([
+            'code' => 'manual-store-plan',
+            'name' => 'Manual store plan',
+            'billing_period' => 'monthly',
+            'price_amount' => 100000,
+            'currency' => 'IDR',
+            'is_active' => true,
+            'sort_order' => 1,
+        ]);
+        $payment = $service->createPaymentRequest($store, $plan, 'monthly', $merchant, 'manual-store-payment');
+        Storage::fake('local');
+        $path = UploadedFile::fake()->create('proof.pdf', 100, 'application/pdf')
+            ->store('subscription-proofs/'.$store->id, 'local');
+        $submitted = $service->submitProof($payment, 'local', $path, $merchant);
+
+        $approved = $service->approvePayment($submitted, $superAdmin);
+
+        $this->assertSame('active', $approved->subscription->status);
+        $this->assertFalse($store->fresh()->is_active);
+        $this->assertEquals($originalExpiry, $store->fresh()->expires_at);
+        $this->assertFalse($service->canOperate($store->fresh()));
+    }
+
     public function test_tenant_isolation_for_payments(): void
     {
         [$storeA, $merchantA] = $this->merchantFixture('tenant-a');
         [$storeB] = $this->merchantFixture('tenant-b');
-        $plan = \App\Models\SubscriptionPlan::create([
+        $plan = SubscriptionPlan::create([
             'code' => 'basic2',
             'name' => 'Basic 2',
             'billing_period' => 'monthly',
@@ -80,7 +117,7 @@ class Phase3SubscriptionTest extends TestCase
             'sort_order' => 1,
         ]);
 
-        $service = app(\App\Services\Subscription\SubscriptionService::class);
+        $service = app(SubscriptionService::class);
         $created = $service->createPaymentRequest($storeA, $plan, 'monthly', $merchantA, 'tenant-idem');
 
         $this->assertDatabaseHas('subscription_payments', ['id' => $created->id, 'store_id' => $storeA->id]);
@@ -90,7 +127,7 @@ class Phase3SubscriptionTest extends TestCase
     public function test_expired_subscription_blocks_operation(): void
     {
         [$store] = $this->merchantFixture('expired');
-        $service = app(\App\Services\Subscription\SubscriptionService::class);
+        $service = app(SubscriptionService::class);
         $subscription = $service->startTrial($store);
         $subscription->status = 'expired';
         $subscription->current_period_end = now()->subDay();
@@ -103,7 +140,7 @@ class Phase3SubscriptionTest extends TestCase
     {
         [$storeA, $merchantA] = $this->merchantFixture('auth-a');
         [$storeB, $merchantB] = $this->merchantFixture('auth-b');
-        $plan = \App\Models\SubscriptionPlan::create([
+        $plan = SubscriptionPlan::create([
             'code' => 'basic-auth',
             'name' => 'Basic Auth',
             'billing_period' => 'monthly',
@@ -113,7 +150,7 @@ class Phase3SubscriptionTest extends TestCase
             'sort_order' => 1,
         ]);
 
-        $service = app(\App\Services\Subscription\SubscriptionService::class);
+        $service = app(SubscriptionService::class);
         $payment = $service->createPaymentRequest($storeA, $plan, 'monthly', $merchantA, 'auth-idem');
 
         $this->actingAs($merchantB, 'web')
@@ -138,7 +175,7 @@ class Phase3SubscriptionTest extends TestCase
             'expires_at' => now()->addYear(),
         ]);
 
-        $id = \Illuminate\Support\Facades\DB::table('users')->insertGetId([
+        $id = DB::table('users')->insertGetId([
             'name' => 'Merchant',
             'email' => $suffix.'-'.bin2hex(random_bytes(4)).'@example.test',
             'username' => 'merchant-'.bin2hex(random_bytes(4)),
@@ -151,12 +188,12 @@ class Phase3SubscriptionTest extends TestCase
             'updated_at' => now(),
         ]);
 
-        return [$store, \App\Models\User::query()->findOrFail($id)];
+        return [$store, User::query()->findOrFail($id)];
     }
 
-    private function superAdminFixture(): \App\Models\User
+    private function superAdminFixture(): User
     {
-        $id = \Illuminate\Support\Facades\DB::table('users')->insertGetId([
+        $id = DB::table('users')->insertGetId([
             'name' => 'Super Admin',
             'email' => 'admin-'.bin2hex(random_bytes(4)).'@example.test',
             'username' => 'admin-'.bin2hex(random_bytes(4)),
@@ -168,6 +205,6 @@ class Phase3SubscriptionTest extends TestCase
             'updated_at' => now(),
         ]);
 
-        return \App\Models\User::query()->findOrFail($id);
+        return User::query()->findOrFail($id);
     }
 }

@@ -20,7 +20,10 @@ class StoreExpiryWarningController extends Controller
             'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
         ]);
         $query = MerchantNotification::query()->with(['store', 'recipient', 'sender'])->where('type', 'store_expiry_warning');
-        if (isset($validated['store_id'])) $query->where('store_id', $validated['store_id']);
+        if (isset($validated['store_id'])) {
+            $query->where('store_id', $validated['store_id']);
+        }
+
         return MerchantNotificationResource::collection($query->orderByDesc('sent_at')->paginate($validated['per_page'] ?? 20));
     }
 
@@ -30,6 +33,7 @@ class StoreExpiryWarningController extends Controller
         abort_unless($actor instanceof User, 403);
         Gate::forUser($actor)->authorize('manage', $store);
         $result = $service->send($store, $actor);
+
         return response()->json([
             'success' => true,
             'created' => $result['created'],

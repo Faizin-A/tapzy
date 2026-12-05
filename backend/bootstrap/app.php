@@ -3,13 +3,17 @@
 use App\Http\Middleware\EnableSuperAdminTenantAccess;
 use App\Http\Middleware\EnsureActiveMerchantStore;
 use App\Http\Middleware\EnsureDashboardAccountIsEligible;
+use App\Http\Middleware\EnsureMerchantCapability;
 use App\Http\Middleware\EnsureSessionAuthentication;
 use App\Http\Middleware\EnsureUserIsNotSoftDeleted;
 use App\Http\Middleware\EnsureUserRole;
+use App\Http\Middleware\SecurityResponseHeaders;
 use App\Http\Middleware\SetTenantContext;
+use App\Http\Middleware\TrustedProxies;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Middleware\TrustProxies as FrameworkTrustProxies;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 
 return Application::configure(basePath: dirname(__DIR__))
@@ -23,13 +27,10 @@ return Application::configure(basePath: dirname(__DIR__))
         'middleware' => ['web', 'dashboard.merchant'],
     ])
     ->withMiddleware(function (Middleware $middleware): void {
-    $trustedProxies = array_values(array_filter(array_map(
-        'trim',
-        explode(',', (string) env('TRUSTED_PROXIES', '')),
-    )));
-    $middleware->trustProxies(at: $trustedProxies === [] ? null : $trustedProxies);
+        $middleware->replace(FrameworkTrustProxies::class, TrustedProxies::class);
+        $middleware->append(SecurityResponseHeaders::class);
 
-    $middleware->statefulApi();
+        $middleware->statefulApi();
 
         // Public bearer-token POST endpoints are stateless: they do not use
         // cookies or the session for authorization. Keep CSRF protection for
@@ -37,12 +38,14 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->preventRequestForgery(except: [
             'api/v1/public/stores/*/queues',
             'api/v1/public/queues/*/orders',
+            'api/v1/merchant/activation/*',
         ]);
 
         $middleware->alias([
             'active.user' => EnsureUserIsNotSoftDeleted::class,
             'dashboard.account' => EnsureDashboardAccountIsEligible::class,
             'merchant.store' => EnsureActiveMerchantStore::class,
+            'merchant.capability' => EnsureMerchantCapability::class,
             'role' => EnsureUserRole::class,
             'session.auth' => EnsureSessionAuthentication::class,
             'tenant.context' => SetTenantContext::class,

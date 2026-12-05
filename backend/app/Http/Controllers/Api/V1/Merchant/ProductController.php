@@ -13,8 +13,10 @@ use App\Models\Store;
 use App\Models\User;
 use App\Services\Merchant\ProductManagementService;
 use App\Services\Subscription\SubscriptionService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Gate;
 
 class ProductController extends Controller
@@ -28,7 +30,9 @@ class ProductController extends Controller
             $query->where('name', 'like', '%'.$validated['search'].'%');
         }
         foreach (['is_active', 'is_available'] as $filter) {
-            if (array_key_exists($filter, $validated)) $query->where($filter, (bool) $validated[$filter]);
+            if (array_key_exists($filter, $validated)) {
+                $query->where($filter, (bool) $validated[$filter]);
+            }
         }
 
         return MerchantProductResource::collection($query
@@ -37,7 +41,7 @@ class ProductController extends Controller
             ->withQueryString());
     }
 
-    public function store(StoreProductRequest $request, ProductManagementService $service): \Illuminate\Http\JsonResponse
+    public function store(StoreProductRequest $request, ProductManagementService $service): JsonResponse
     {
         Gate::forUser($this->actor($request))->authorize('create', Product::class);
 
@@ -70,7 +74,7 @@ class ProductController extends Controller
         ));
     }
 
-    public function destroy(Request $request, Product $product, ProductManagementService $service): \Illuminate\Http\Response
+    public function destroy(Request $request, Product $product, ProductManagementService $service): Response
     {
         Gate::forUser($this->actor($request))->authorize('delete', $product);
         $service->delete($product, $this->actor($request), $request->ip(), $request->userAgent());

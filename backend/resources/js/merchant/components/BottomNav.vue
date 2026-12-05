@@ -1,22 +1,21 @@
 <template>
-    <nav class="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-white/95 backdrop-blur-md" aria-label="Navigasi merchant">
-        <div class="mx-auto grid max-w-lg grid-cols-4 items-end px-2 pb-[max(0.45rem,env(safe-area-inset-bottom))] pt-1.5">
+    <nav class="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-canvas/95" aria-label="Navigasi merchant">
+        <div class="mx-auto grid max-w-7xl grid-cols-4 items-end px-4 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 sm:px-6">
             <RouterLink
                 v-for="item in items"
                 :key="item.to"
                 :to="item.to"
-                class="group flex min-w-0 flex-col items-center gap-1 rounded-xl px-1 py-1.5 text-[0.625rem] font-bold uppercase tracking-[0.08em] transition-colors"
-                :class="isActive(item) ? 'text-brand-600' : 'text-stone-400 hover:text-stone-700'"
+                class="group flex min-w-0 flex-col items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium transition-colors"
+                :class="isActive(item) ? 'bg-brand-50 text-brand-700' : 'text-muted hover:bg-stone-100'"
                 :aria-current="isActive(item) ? 'page' : undefined"
             >
                 <span
                     v-if="item.center"
-                    class="relative -mt-5 flex h-12 w-12 items-center justify-center rounded-2xl border-4 border-canvas shadow-float transition-transform group-active:scale-95"
-                    :class="isActive(item) ? 'bg-brand-700 text-white' : 'bg-brand-600 text-white'"
+                    class="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-600 text-white transition-colors group-active:bg-brand-700"
                 >
-                    <AppIcon :name="item.icon" size="lg" :stroke-width="2" />
+                    <AppIcon :name="item.icon" size="md" :stroke-width="1.8" />
                 </span>
-                <span v-else class="flex h-7 w-7 items-center justify-center rounded-lg" :class="isActive(item) ? 'bg-brand-50' : ''">
+                <span v-else class="flex h-9 w-9 items-center justify-center rounded-lg">
                     <AppIcon :name="item.icon" size="sm" />
                 </span>
                 <span class="truncate">{{ item.label }}</span>

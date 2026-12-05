@@ -5,6 +5,7 @@ namespace App\Services\Audit;
 use App\Models\AuditLog;
 use App\Models\NfcCard;
 use App\Models\Product;
+use App\Models\Queue;
 use App\Models\QueueSession;
 use App\Models\Store;
 use App\Models\User;
@@ -77,6 +78,12 @@ class AuditLogService
         'public_token_hash',
         'nfc_public_token',
         'nfc_public_token_hash',
+        'digest',
+        'token_digest',
+        'password_hash',
+        'pepper',
+        'encryption_key',
+        'encryption_secret',
     ];
 
     /**
@@ -260,6 +267,34 @@ class AuditLogService
             (int) $product->store_id,
             Product::class,
             (int) $product->getKey(),
+            $actor,
+            $oldValues,
+            $newValues,
+            $ipAddress,
+            $userAgent,
+        );
+    }
+
+    /**
+     * Append an audit entry for a manual order payment-status update.
+     *
+     * @param  array<string, mixed>  $oldValues
+     * @param  array<string, mixed>  $newValues
+     */
+    public function recordOrderPaymentStatus(
+        int $storeId,
+        int $queueId,
+        User $actor,
+        array $oldValues,
+        array $newValues,
+        ?string $ipAddress = null,
+        ?string $userAgent = null,
+    ): AuditLog {
+        return $this->recordEntity(
+            'order.payment_status_updated',
+            $storeId,
+            Queue::class,
+            $queueId,
             $actor,
             $oldValues,
             $newValues,

@@ -32,6 +32,7 @@ class StoreAuthorizationTest extends TestCase
         Schema::create('stores', function (Blueprint $table): void {
             $table->id();
             $table->string('name', 150);
+            $table->string('store_code', 20)->unique();
             $table->string('slug', 150)->unique();
             $table->boolean('is_active')->default(true);
             $table->dateTime('expires_at');
@@ -42,10 +43,12 @@ class StoreAuthorizationTest extends TestCase
         Schema::create('users', function (Blueprint $table): void {
             $table->id();
             $table->string('name', 150);
+            $table->string('username', 50)->nullable();
             $table->string('email')->unique();
             $table->string('password');
             $table->rememberToken();
             $table->string('role');
+            $table->string('activation_status')->default('active');
             $table->unsignedBigInteger('store_id')->nullable();
             $table->unsignedBigInteger('session_generation')->default(1);
             $table->timestamps();
@@ -149,7 +152,7 @@ class StoreAuthorizationTest extends TestCase
         $this->assertFalse(Gate::forUser($merchant)->allows('update', $store));
     }
 
-    public function test_merchant_with_expired_store_is_denied(): void
+    public function test_expired_store_does_not_block_merchant_store_policy(): void
     {
         $store = $this->createStore(expiresAt: now()->addDay());
         $merchant = $this->createMerchant($store);
@@ -160,8 +163,8 @@ class StoreAuthorizationTest extends TestCase
         $store->expires_at = now()->subMinute();
         $store->save();
 
-        $this->assertFalse(Gate::forUser($merchant)->allows('view', $store));
-        $this->assertFalse(Gate::forUser($merchant)->allows('update', $store));
+        $this->assertTrue(Gate::forUser($merchant)->allows('view', $store));
+        $this->assertTrue(Gate::forUser($merchant)->allows('update', $store));
     }
 
     public function test_merchant_cannot_access_admin_store_endpoints(): void
@@ -185,10 +188,11 @@ class StoreAuthorizationTest extends TestCase
 
     private function login(User $user): TestResponse
     {
-        return $this->withSpaOrigin()->postJson('/api/v1/auth/login', [
-            'email' => $user->email,
-            'password' => 'correct-password',
-        ]);
+        $credentials = $user->role === 'merchant'
+            ? ['store_code' => $user->store->store_code, 'username' => $user->username]
+            : ['email' => $user->email];
+
+        return $this->withSpaOrigin()->postJson('/api/v1/auth/login', $credentials + ['password' => 'correct-password']);
     }
 
     private function withSpaOrigin(): static
@@ -203,6 +207,7 @@ class StoreAuthorizationTest extends TestCase
     {
         return Store::create([
             'name' => 'Store '.bin2hex(random_bytes(4)),
+            'store_code' => 'TAPZY-'.strtoupper(bin2hex(random_bytes(3))),
             'slug' => 'store-'.bin2hex(random_bytes(6)),
             'is_active' => true,
             'expires_at' => $expiresAt ?? now()->addYear(),
@@ -214,10 +219,12 @@ class StoreAuthorizationTest extends TestCase
         $user = new User([
             'name' => 'Merchant',
             'email' => 'merchant-'.bin2hex(random_bytes(6)).'@example.test',
+            'username' => 'merchant-'.bin2hex(random_bytes(6)),
             'password' => 'correct-password',
         ]);
         $user->role = 'merchant';
         $user->store_id = $store->getKey();
+        $user->activation_status = 'active';
         $user->save();
 
         return $user;

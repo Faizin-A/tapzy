@@ -18,7 +18,6 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Validation\ValidationException;
 
 class NfcCardController extends Controller
 {
@@ -74,9 +73,27 @@ class NfcCardController extends Controller
             $result['public_token'],
             $result['qr_code'] ?? null,
             $result['public_url'] ?? null,
+            $result['activation_code'] ?? null,
+            $result['activation_code_expires_at'] ?? null,
         )
             ->response()
             ->setStatusCode(201);
+    }
+
+    public function reissueActivationCode(Request $request, NfcCard $nfcCard): JsonResponse
+    {
+        Gate::forUser($this->actor($request))->authorize('view', $nfcCard);
+        $result = $this->nfcCardManagementService->reissueActivationCode(
+            $nfcCard,
+            $this->actor($request),
+            $request->ip(),
+            $request->userAgent(),
+        );
+
+        return response()->json([
+            'success' => true,
+            'data' => $result,
+        ]);
     }
 
     public function show(Request $request, NfcCard $nfcCard): NfcCardResource

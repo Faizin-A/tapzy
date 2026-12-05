@@ -40,8 +40,8 @@
                             <button type="button" class="mt-3 font-bold underline" @click="$emit('retry')">Coba lagi</button>
                         </div>
                         <template v-else-if="queue">
-                            <QueueDetailPanel :queue="queue" :store-name="storeName" />
-                            <div v-if="actions.length" class="mt-4 flex flex-wrap gap-2">
+                            <QueueDetailPanel :queue="queue" :store-name="storeName" :payment-updating="paymentUpdating" @update-payment="(targetQueue, status) => emit('update-payment', targetQueue, status)" />
+                            <div v-if="actions.length || (['called', 'in_service'].includes(queue.status) && audioSupported)" class="mt-4 flex flex-wrap gap-2">
                                 <button
                                     v-for="action in actions"
                                     :key="action.key"
@@ -53,6 +53,17 @@
                                     @click="$emit('action', queue, action.key)"
                                 >
                                     {{ isPending(action.key) ? 'Memproses...' : action.label }}
+                                </button>
+                                <button
+                                    v-if="['called', 'in_service'].includes(queue.status) && audioSupported"
+                                    type="button"
+                                    class="inline-flex items-center gap-1.5 rounded-xl bg-brand-600 px-4 py-3 text-xs font-extrabold uppercase tracking-wide text-white transition-colors hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-50"
+                                    :disabled="actionLoading || announcing"
+                                    :aria-busy="announcing"
+                                    @click="$emit('replay-voice', queue)"
+                                >
+                                    <AppIcon name="volume-on" size="xs" />
+                                    {{ announcing ? 'Memanggil suara...' : 'Panggil lagi' }}
                                 </button>
                                 <a
                                     v-if="whatsAppLink"
@@ -88,9 +99,12 @@ const props = defineProps({
     error: { type: String, default: '' },
     actionLoading: { type: Boolean, default: false },
     pendingAction: { type: Object, default: null },
+    audioSupported: { type: Boolean, default: true },
+    announcing: { type: Boolean, default: false },
+    paymentUpdating: { type: Boolean, default: false },
 });
 
-const emit = defineEmits(['close', 'retry', 'action']);
+const emit = defineEmits(['close', 'retry', 'action', 'replay-voice', 'update-payment']);
 
 const actions = computed(() => queueActions(props.queue?.status));
 const whatsAppLink = computed(() => {

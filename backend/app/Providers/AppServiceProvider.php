@@ -21,10 +21,8 @@ use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
-use Illuminate\Support\ServiceProvider;
-use Illuminate\Support\Str;
-
 use Illuminate\Support\Facades\URL;
+use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -44,15 +42,25 @@ class AppServiceProvider extends ServiceProvider
         if (str_starts_with((string) config('app.url'), 'https://')) {
             URL::forceScheme('https');
         }
-        RateLimiter::for('auth-login', function (Request $request): array {
-            $identity = $request->input('username', $request->input('email'));
-            $normalizedIdentity = is_string($identity) ? Str::lower(trim(substr($identity, 0, 255))) : '';
-            $ip = (string) $request->ip();
+        RateLimiter::for('merchant-activation', function (Request $request): array {
+            $token = $request->route('token');
+            $tokenHash = is_string($token) ? hash('sha256', $token) : '';
+            $code = $request->input('activation_code');
+            $codeHash = is_string($code) ? hash('sha256', strtoupper(trim($code))) : '';
 
             return [
-                Limit::perMinute(5)->by('auth-login:'.$normalizedIdentity.':'.$ip),
-                Limit::perMinute(30)->by('auth-login-ip:'.$ip),
+                Limit::perMinute(5)->by('merchant-activation:'.$tokenHash.':'.$request->ip()),
+                Limit::perMinute(5)->by('merchant-activation-code:'.$codeHash.':'.$request->ip()),
+                Limit::perHour(20)->by('merchant-activation-ip:'.$request->ip()),
             ];
+        });
+
+        RateLimiter::for('merchant-recovery-request', function (Request $request): array {
+            return [Limit::perHour(3)->by('merchant-recovery-request:'.($request->user()?->id ?? $request->ip()))];
+        });
+
+        RateLimiter::for('merchant-recovery-complete', function (Request $request): array {
+            return [Limit::perMinute(5)->by('merchant-recovery-complete:'.(string) $request->ip())];
         });
 
         RateLimiter::for('nfc-resolve', function (Request $request): array {

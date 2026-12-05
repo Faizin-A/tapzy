@@ -7,10 +7,12 @@ use App\Models\Store;
 use App\Models\User;
 use App\Services\Audit\AuditLogService;
 use App\Services\QrCode\QrCodeService;
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Arr;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
 
@@ -33,11 +35,12 @@ class NfcCardManagementService
         private readonly AuditLogService $auditLogService,
         private readonly NfcTokenGenerator $tokenGenerator,
         private readonly QrCodeService $qrCodeService,
+        private readonly MerchantActivationCodeService $activationCodes,
     ) {}
 
     /**
      * @param  array<string, mixed>  $data
-     * @return array{card: NfcCard, public_token: string, public_url: string, qr_code: array{format: string, svg: string, data_uri: string}}
+     * @return array{card: NfcCard, public_token: string, public_url: string, qr_code: array{format: string, svg: string, data_uri: string}, activation_code: string|null, activation_code_expires_at: string|null}
      */
     public function create(
         Store $store,
@@ -60,9 +63,9 @@ class NfcCardManagementService
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            if ($lockedStore->trashed()) {
+            if ($lockedStore->trashed() || ! $lockedStore->is_active) {
                 throw ValidationException::withMessages([
-                    'store_id' => 'Store tidak tersedia.',
+                    'store_id' => 'Store harus aktif dan belum diarsipkan untuk penerbitan kartu.',
                 ]);
             }
 
@@ -105,14 +108,29 @@ class NfcCardManagementService
                         $userAgent,
                     );
 
+                    $activationCode = $this->activationCodes->issueForCard($lockedStore, $card, $actor);
+                    if ($activationCode !== null) {
+                        $this->auditLogService->recordNfcCard(
+                            'merchant.activation_code_issued',
+                            $card,
+                            $actor,
+                            [],
+                            ['expires_at' => $activationCode['expires_at']],
+                            $ipAddress,
+                            $userAgent,
+                        );
+                    }
+
                     $publicUrl = url('/t/'.$publicToken);
-                    $qrCode = $this->qrCodeService->generate($publicUrl);
+                    $qrCode = $this->qrCodeService->generateWithLabel($publicUrl, (string) $lockedStore->store_code);
 
                     return [
                         'card' => $card,
                         'public_token' => $publicToken,
                         'public_url' => $publicUrl,
                         'qr_code' => $qrCode,
+                        'activation_code' => $activationCode['code'] ?? null,
+                        'activation_code_expires_at' => $activationCode['expires_at'] ?? null,
                     ];
                 } catch (QueryException $exception) {
                     if ($this->isPublicTokenCollision($exception)) {
@@ -185,6 +203,17 @@ class NfcCardManagementService
                         'store_id' => 'Store tidak operasional.',
                     ]);
                 }
+
+                if (Schema::hasColumn('users', 'activation_status') && User::query()
+                    ->where('store_id', $locked->store_id)
+                    ->where('role', 'merchant')
+                    ->where('is_primary', true)
+                    ->where('activation_status', 'pending_activation')
+                    ->exists()) {
+                    throw ValidationException::withMessages([
+                        'is_active' => 'Kartu harus diaktivasi oleh merchant melalui NFC terlebih dahulu.',
+                    ]);
+                }
             }
 
             $oldValues = $this->auditLogService->nfcCardSnapshot($locked);
@@ -250,7 +279,7 @@ class NfcCardManagementService
 
         try {
             $token = Crypt::decryptString($card->public_token_encrypted);
-        } catch (\Illuminate\Contracts\Encryption\DecryptException) {
+        } catch (DecryptException) {
             throw ValidationException::withMessages([
                 'public_url' => 'URL kartu tidak dapat dibuka. Hubungi administrator.',
             ]);
@@ -269,7 +298,36 @@ class NfcCardManagementService
     {
         $publicUrl = $this->publicUrl($card);
 
-        return $this->qrCodeService->generate($publicUrl);
+        return $this->qrCodeService->generateWithLabel($publicUrl, (string) $card->store?->store_code);
+    }
+
+    /** @return array{activation_code: string, expires_at: string} */
+    public function reissueActivationCode(
+        NfcCard $card,
+        User $actor,
+        ?string $ipAddress = null,
+        ?string $userAgent = null,
+    ): array {
+        return DB::transaction(function () use ($card, $actor, $ipAddress, $userAgent): array {
+            $lockedCard = NfcCard::withoutGlobalScopes()->whereKey($card->getKey())->lockForUpdate()->firstOrFail();
+            $store = Store::query()->whereKey($lockedCard->store_id)->lockForUpdate()->firstOrFail();
+            $issued = $this->activationCodes->reissueForCard($lockedCard, $actor);
+
+            $this->auditLogService->recordNfcCard(
+                'merchant.activation_code_reissued',
+                $lockedCard,
+                $actor,
+                [],
+                ['expires_at' => $issued['expires_at']],
+                $ipAddress,
+                $userAgent,
+            );
+
+            return [
+                'activation_code' => $issued['code'],
+                'expires_at' => $issued['expires_at'],
+            ];
+        });
     }
 
     public function forceDeleteIfUnreferenced(

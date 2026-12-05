@@ -44,6 +44,8 @@ class MerchantQueueResource extends JsonResource
                 'id' => (int) $order->id,
                 'order_code' => (string) $order->order_code,
                 'status' => (string) $order->status,
+                'payment_status' => (string) $order->payment_status,
+                'paid_at' => $order->paid_at?->toIso8601String(),
                 'total_items' => (int) $order->total_items,
                 'total_price' => (string) $order->total_price,
                 'notes' => $order->notes,

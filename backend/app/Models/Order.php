@@ -27,6 +27,7 @@ class Order extends Model
             'discount_amount' => 'decimal:2',
             'total_price' => 'decimal:2',
             'completed_at' => 'datetime',
+            'paid_at' => 'datetime',
         ];
     }
 

@@ -1,6 +1,6 @@
 import { computed, ref, watch } from 'vue';
-import { clearCart, getCart, saveCart } from '../storage';
-import { formatCents, toCents } from '../format';
+import { clearCart, getCart, saveCart } from '../storage.js';
+import { formatCents, toCents } from '../format.js';
 
 export const MAX_CART_ITEMS = 50;
 export const MAX_ITEM_QUANTITY = 99;
@@ -140,10 +140,16 @@ export function useCart(accessToken) {
     }
 
     function decrement(productId) {
-        const item = items.value.find((entry) => entry.product_id === Number(productId));
+        const id = Number(productId);
+        const item = items.value.find((entry) => entry.product_id === id);
 
-        if (!item || item.quantity <= 1) {
+        if (!item) {
             return false;
+        }
+
+        if (item.quantity <= 1) {
+            removeItem(id);
+            return true;
         }
 
         item.quantity -= 1;

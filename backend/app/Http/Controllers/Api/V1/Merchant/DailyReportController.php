@@ -48,12 +48,11 @@ class DailyReportController extends Controller
         ]);
     }
 
-
     public function exportExcel(DailyReportRequest $request): StreamedResponse
     {
         [$startDate, $endDate] = $request->reportPeriod();
         $report = $this->service->summary($this->store($request), $startDate, $endDate);
-        $exporter = new DailyReportXlsxExporter();
+        $exporter = new DailyReportXlsxExporter;
 
         $fileName = $startDate === $endDate
             ? 'rekap-tapzy-'.$startDate.'.xlsx'

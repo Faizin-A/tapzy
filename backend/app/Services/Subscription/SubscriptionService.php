@@ -53,7 +53,6 @@ class SubscriptionService
             $subscription->current_period_end = now()->addDays(7);
             $subscription->save();
 
-            $lockedStore->expires_at = $subscription->trial_ends_at;
             $lockedStore->trial_used_at = now();
             $lockedStore->save();
 
@@ -74,11 +73,10 @@ class SubscriptionService
         $subscription = $this->currentSubscription($store);
 
         if ($subscription === null) {
-            return ! $store->isExpired();
+            return false;
         }
 
-        return in_array($subscription->status, ['trialing', 'active'], true)
-            && ($subscription->current_period_end === null || $subscription->current_period_end->isFuture());
+        return $subscription->isActive() && $store->is_active && ! $store->trashed();
     }
 
     public function canOperate(Store $store): bool
@@ -86,11 +84,10 @@ class SubscriptionService
         $subscription = $this->currentSubscription($store);
 
         if ($subscription === null) {
-            return ! $store->isExpired();
+            return false;
         }
 
-        return in_array($subscription->status, ['trialing', 'active'], true)
-            && ($subscription->current_period_end === null || $subscription->current_period_end->isFuture());
+        return $subscription->isActive() && $store->is_active && ! $store->trashed();
     }
 
     public function createPlan(array $data, ?User $actor = null, ?string $ip = null, ?string $agent = null): SubscriptionPlan
@@ -279,10 +276,6 @@ class SubscriptionService
             $locked->verified_at = now();
             $locked->save();
 
-            $store->expires_at = $subscription->current_period_end;
-            $store->is_active = true;
-            $store->save();
-
             $this->audit->record('subscription.payment_approved', $store, $actor, $old, [
                 'subscription_id' => $subscription->id,
                 'payment_id' => $locked->id,
@@ -340,10 +333,6 @@ class SubscriptionService
             $locked->granted_by_user_id = $actor->id;
             $locked->save();
 
-            $store->expires_at = $locked->current_period_end;
-            $store->is_active = true;
-            $store->save();
-
             $this->audit->record('subscription.extended', $store, $actor, $old, [
                 'subscription_id' => $locked->id,
                 'days' => $days,
@@ -367,9 +356,6 @@ class SubscriptionService
             $locked->suspended_at = now();
             $locked->suspended_reason = $reason;
             $locked->save();
-
-            $store->is_active = false;
-            $store->save();
 
             $this->audit->record('subscription.suspended', $store, $actor, $old, [
                 'subscription_id' => $locked->id,
@@ -396,10 +382,6 @@ class SubscriptionService
                 $locked->current_period_end = now()->addMonth();
             }
             $locked->save();
-
-            $store->is_active = true;
-            $store->expires_at = $locked->current_period_end;
-            $store->save();
 
             $this->audit->record('subscription.reactivated', $store, $actor, $old, [
                 'subscription_id' => $locked->id,

@@ -17,7 +17,18 @@ class MerchantNotification extends Model
         return ['data' => 'array', 'expires_at_snapshot' => 'datetime', 'sent_at' => 'datetime', 'read_at' => 'datetime'];
     }
 
-    public function store(): BelongsTo { return $this->belongsTo(Store::class)->withTrashed(); }
-    public function recipient(): BelongsTo { return $this->belongsTo(User::class, 'recipient_user_id')->withTrashed(); }
-    public function sender(): BelongsTo { return $this->belongsTo(User::class, 'sender_user_id')->withTrashed(); }
+    public function store(): BelongsTo
+    {
+        return $this->belongsTo(Store::class)->withTrashed();
+    }
+
+    public function recipient(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'recipient_user_id')->withTrashed();
+    }
+
+    public function sender(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'sender_user_id')->withTrashed();
+    }
 }

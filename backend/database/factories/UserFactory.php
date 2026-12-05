@@ -13,6 +13,12 @@ use LogicException;
  */
 class UserFactory extends Factory
 {
+    private ?string $roleState = null;
+
+    private ?int $storeIdState = null;
+
+    private bool $primaryState = false;
+
     /**
      * Define the model's default state.
      *
@@ -26,6 +32,8 @@ class UserFactory extends Factory
             'email_verified_at' => now(),
             'password' => Str::random(64),
             'remember_token' => Str::random(10),
+            'activation_status' => 'active',
+            'activated_at' => now(),
         ];
     }
 
@@ -44,12 +52,46 @@ class UserFactory extends Factory
         });
     }
 
+    public function newModel(array $attributes = []): User
+    {
+        $privilegedFields = [
+            'role',
+            'store_id',
+            'is_primary',
+            'activation_status',
+            'activated_at',
+            'activation_expires_at',
+        ];
+        $user = new User(array_diff_key($attributes, array_flip($privilegedFields)));
+        $user->role = $this->roleState;
+        $user->store_id = $this->storeIdState;
+        $user->is_primary = $this->primaryState;
+
+        if ($this->roleState !== null) {
+            $user->activation_status = 'active';
+            $user->activated_at = now();
+        }
+
+        return $user;
+    }
+
+    protected function newInstance(array $arguments = []): static
+    {
+        $factory = parent::newInstance($arguments);
+        $factory->roleState = $this->roleState;
+        $factory->storeIdState = $this->storeIdState;
+        $factory->primaryState = $this->primaryState;
+
+        return $factory;
+    }
+
     public function superAdmin(): static
     {
-        return $this->state(fn (array $attributes) => [
-            'role' => 'super_admin',
-            'store_id' => null,
-        ]);
+        $factory = $this->newInstance();
+        $factory->roleState = 'super_admin';
+        $factory->storeIdState = null;
+
+        return $factory;
     }
 
     public function merchant(Store $store): static
@@ -58,10 +100,19 @@ class UserFactory extends Factory
             throw new LogicException('The merchant factory state requires a persisted, non-deleted store.');
         }
 
-        return $this->state(fn (array $attributes) => [
-            'role' => 'merchant',
-            'store_id' => $store->getKey(),
-        ]);
+        $factory = $this->newInstance();
+        $factory->roleState = 'merchant';
+        $factory->storeIdState = (int) $store->getKey();
+
+        return $factory;
+    }
+
+    public function primary(bool $primary = true): static
+    {
+        $factory = $this->newInstance();
+        $factory->primaryState = $primary;
+
+        return $factory;
     }
 
     /**

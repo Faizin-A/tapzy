@@ -6,6 +6,7 @@ use App\Http\Requests\TenantOwnedResourceRequest;
 use App\Models\Product;
 use App\Models\Store;
 use App\Models\User;
+use App\Services\Auth\LoginAttemptLimiter;
 use App\Support\TenantContext;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
@@ -39,6 +40,7 @@ class AuthenticationAndTenantTest extends TestCase
         Schema::create('stores', function (Blueprint $table): void {
             $table->id();
             $table->string('name', 150);
+            $table->string('store_code', 20)->unique();
             $table->string('slug', 150)->unique();
             $table->boolean('is_active')->default(true);
             $table->dateTime('expires_at');
@@ -49,11 +51,16 @@ class AuthenticationAndTenantTest extends TestCase
         Schema::create('users', function (Blueprint $table): void {
             $table->id();
             $table->string('name', 150);
+            $table->string('username', 50);
             $table->string('email')->unique();
             $table->timestamp('email_verified_at')->nullable();
             $table->string('password');
             $table->rememberToken();
             $table->string('role');
+            $table->string('activation_status')->default('active');
+            $table->timestamp('activated_at')->nullable();
+            $table->timestamp('activation_expires_at')->nullable();
+            $table->boolean('is_primary')->default(false);
             $table->unsignedBigInteger('store_id')->nullable();
             $table->timestamps();
             $table->softDeletes();
@@ -100,6 +107,25 @@ class AuthenticationAndTenantTest extends TestCase
             ->get('/sanctum/csrf-cookie')
             ->assertNoContent()
             ->assertCookie('XSRF-TOKEN');
+    }
+
+    public function test_session_cookie_attributes_are_secure_when_configured_and_local_default_is_http_compatible(): void
+    {
+        $this->assertFalse((bool) config('session.secure'));
+
+        config([
+            'session.secure' => true,
+            'session.http_only' => true,
+            'session.same_site' => 'lax',
+        ]);
+
+        $response = $this->get('/sanctum/csrf-cookie')->assertNoContent();
+        $cookie = $response->getCookie((string) config('session.cookie'));
+
+        $this->assertNotNull($cookie);
+        $this->assertTrue($cookie->isSecure());
+        $this->assertTrue($cookie->isHttpOnly());
+        $this->assertSame('lax', $cookie->getSameSite());
     }
 
     public function test_stateful_api_rejects_mutation_without_csrf_token(): void
@@ -194,6 +220,20 @@ class AuthenticationAndTenantTest extends TestCase
         $this->assertAuthenticatedAs($user, 'web');
     }
 
+    public function test_super_admin_can_still_login_using_username_without_a_store_code(): void
+    {
+        $user = $this->createSuperAdmin('admin-username@example.test');
+
+        $this->withSpaOrigin()
+            ->postJson('/api/v1/auth/login', [
+                'username' => $user->username,
+                'password' => 'correct-password',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.id', $user->id)
+            ->assertJsonPath('data.role', 'super_admin');
+    }
+
     public function test_merchant_can_login_and_get_store_summary(): void
     {
         $store = $this->createStore();
@@ -204,6 +244,51 @@ class AuthenticationAndTenantTest extends TestCase
             ->assertJsonPath('data.role', 'merchant')
             ->assertJsonPath('data.store.id', $store->id)
             ->assertJsonPath('data.store.slug', $store->slug);
+    }
+
+    public function test_same_username_authenticates_only_inside_the_store_selected_by_store_code(): void
+    {
+        $firstStore = $this->createStore();
+        $secondStore = $this->createStore();
+        $firstMerchant = $this->createMerchant($firstStore, 'first@example.test', 'shared-name');
+        $secondMerchant = $this->createMerchant($secondStore, 'second@example.test', 'shared-name');
+
+        $this->loginMerchant($firstStore->store_code, 'shared-name')
+            ->assertOk()
+            ->assertJsonPath('data.id', $firstMerchant->id)
+            ->assertJsonPath('data.store.id', $firstStore->id);
+
+        $this->postJson('/api/v1/auth/logout')->assertNoContent();
+
+        $this->loginMerchant($secondStore->store_code, 'shared-name')
+            ->assertOk()
+            ->assertJsonPath('data.id', $secondMerchant->id)
+            ->assertJsonPath('data.store.id', $secondStore->id);
+    }
+
+    public function test_merchant_login_rejects_invalid_store_code_and_does_not_disclose_account(): void
+    {
+        $store = $this->createStore();
+        $this->createMerchant($store, 'known-merchant@example.test', 'known-merchant');
+
+        $known = $this->loginMerchant($store->store_code, 'known-merchant', 'wrong-password');
+        $unknown = $this->loginMerchant('TAPZY-999', 'known-merchant', 'wrong-password');
+
+        $known->assertUnprocessable();
+        $unknown->assertUnprocessable();
+        $this->assertSame($known->getContent(), $unknown->getContent());
+        $this->assertSame('Username atau password salah.', $known->json('errors.username.0'));
+    }
+
+    public function test_merchant_login_rejects_inactive_and_pending_accounts(): void
+    {
+        $inactiveStore = $this->createStore(false);
+        $inactiveMerchant = $this->createMerchant($inactiveStore, 'inactive-merchant@example.test', 'inactive-merchant');
+        $pendingStore = $this->createStore();
+        $pendingMerchant = $this->createMerchant($pendingStore, 'pending-merchant@example.test', 'pending-merchant', 'pending_activation');
+
+        $this->loginMerchant($inactiveStore->store_code, $inactiveMerchant->username)->assertUnprocessable();
+        $this->loginMerchant($pendingStore->store_code, $pendingMerchant->username)->assertUnprocessable();
     }
 
     public function test_unknown_email_and_wrong_password_have_the_same_generic_response(): void
@@ -264,10 +349,10 @@ class AuthenticationAndTenantTest extends TestCase
         $deletedMerchant = $this->createMerchant($deletedStore, 'deleted-store@example.test');
         $deletedStore->delete();
 
-        $this->login($inactiveMerchant->email)->assertUnprocessable()
-            ->assertJsonPath('errors.email.0', 'Email atau password salah.');
-        $this->login($deletedMerchant->email)->assertUnprocessable()
-            ->assertJsonPath('errors.email.0', 'Email atau password salah.');
+        $this->loginMerchant($inactiveStore->store_code, $inactiveMerchant->username)->assertUnprocessable()
+            ->assertJsonPath('errors.username.0', 'Username atau password salah.');
+        $this->loginMerchant($deletedStore->store_code, $deletedMerchant->username)->assertUnprocessable()
+            ->assertJsonPath('errors.username.0', 'Username atau password salah.');
     }
 
     public function test_merchant_store_status_is_rechecked_on_each_protected_request(): void
@@ -492,6 +577,56 @@ class AuthenticationAndTenantTest extends TestCase
         $this->login('limited@example.test', 'wrong-password')->assertTooManyRequests();
     }
 
+    public function test_login_identity_limit_applies_across_multiple_ip_addresses(): void
+    {
+        for ($attempt = 0; $attempt < 5; $attempt++) {
+            $this->loginAttemptAtIp('shared-identity@example.test', '192.0.2.10')->assertUnprocessable();
+            $this->loginAttemptAtIp('shared-identity@example.test', '192.0.2.11')->assertUnprocessable();
+        }
+
+        $this->loginAttemptAtIp('shared-identity@example.test', '192.0.2.12')->assertTooManyRequests();
+    }
+
+    public function test_login_ip_limit_applies_across_multiple_identities(): void
+    {
+        for ($identity = 0; $identity < 6; $identity++) {
+            for ($attempt = 0; $attempt < 5; $attempt++) {
+                $this->loginAttemptAtIp("identity-{$identity}-{$attempt}@example.test", '192.0.2.20')->assertUnprocessable();
+            }
+        }
+
+        $this->loginAttemptAtIp('another-identity@example.test', '192.0.2.20')->assertTooManyRequests();
+    }
+
+    public function test_login_failure_limits_expire_after_fifteen_minutes(): void
+    {
+        for ($attempt = 0; $attempt < 5; $attempt++) {
+            $this->loginAttemptAtIp('expires@example.test', '192.0.2.30')->assertUnprocessable();
+        }
+
+        $this->loginAttemptAtIp('expires@example.test', '192.0.2.30')->assertTooManyRequests();
+        $this->travel(16)->minutes();
+        $this->loginAttemptAtIp('expires@example.test', '192.0.2.30')->assertUnprocessable();
+    }
+
+    public function test_successful_login_does_not_consume_failure_limits_and_limiter_keys_hide_identity(): void
+    {
+        $admin = $this->createSuperAdmin('successful-login@example.test');
+
+        for ($attempt = 0; $attempt < 6; $attempt++) {
+            $this->login($admin->email)->assertOk();
+        }
+
+        $keys = app(LoginAttemptLimiter::class)->keysFor('  SECRET@example.test  ', '127.0.0.1');
+        $this->assertSame(
+            app(LoginAttemptLimiter::class)->keysFor('secret@example.test', '127.0.0.1'),
+            $keys,
+        );
+        $this->assertStringNotContainsString('secret@example.test', implode('|', $keys));
+
+        $this->login($admin->email, 'wrong-password')->assertUnprocessable();
+    }
+
     private function loginWithBrowserCookies(User $user): array
     {
         config([
@@ -515,8 +650,7 @@ class AuthenticationAndTenantTest extends TestCase
             ->withUnencryptedCookie('XSRF-TOKEN', $csrfCookie)
             ->withHeader('X-XSRF-TOKEN', $csrfCookie)
             ->withCredentials()
-            ->postJson('/api/v1/auth/login', [
-                'email' => $user->email,
+            ->postJson('/api/v1/auth/login', $this->credentialsFor($user) + [
                 'password' => 'correct-password',
             ]);
 
@@ -649,16 +783,44 @@ class AuthenticationAndTenantTest extends TestCase
 
     private function login(string $email, string $password = 'correct-password')
     {
+        $user = User::query()->where('email', $email)->first();
+        $credentials = $user?->role === 'merchant'
+            ? $this->credentialsFor($user)
+            : ['email' => $email];
+
+        return $this->withSpaOrigin()->postJson('/api/v1/auth/login', $credentials + ['password' => $password]);
+    }
+
+    private function loginMerchant(string $storeCode, string $username, string $password = 'correct-password')
+    {
         return $this->withSpaOrigin()->postJson('/api/v1/auth/login', [
-            'email' => $email,
+            'store_code' => $storeCode,
+            'username' => $username,
             'password' => $password,
         ]);
+    }
+
+    private function loginAttemptAtIp(string $email, string $ip)
+    {
+        return $this->withServerVariables(['REMOTE_ADDR' => $ip])->withSpaOrigin()->postJson('/api/v1/auth/login', [
+            'email' => $email,
+            'password' => 'wrong-password',
+        ]);
+    }
+
+    private function credentialsFor(User $user): array
+    {
+        return [
+            'store_code' => $user->store?->store_code,
+            'username' => $user->username,
+        ];
     }
 
     private function createStore(bool $active = true): Store
     {
         return Store::create([
             'name' => 'Test store',
+            'store_code' => 'TAPZY-'.strtoupper(bin2hex(random_bytes(3))),
             'slug' => 'store-'.bin2hex(random_bytes(6)),
             'is_active' => $active,
             'expires_at' => now()->addYear(),
@@ -679,15 +841,17 @@ class AuthenticationAndTenantTest extends TestCase
         return $user;
     }
 
-    private function createMerchant(Store $store, string $email): User
+    private function createMerchant(Store $store, string $email, ?string $username = null, string $activationStatus = 'active'): User
     {
         $user = new User([
             'name' => 'Merchant',
             'email' => $email,
+            'username' => $username ?? str_replace('.', '-', strstr($email, '@', true)),
             'password' => 'correct-password',
         ]);
         $user->role = 'merchant';
         $user->store_id = $store->getKey();
+        $user->activation_status = $activationStatus;
         $user->save();
 
         return $user;

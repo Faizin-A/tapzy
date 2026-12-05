@@ -19,12 +19,14 @@ class SubscriptionController extends Controller
     {
         $store = $request->attributes->get('active_merchant_store');
         abort_unless($store instanceof Store, 403);
+
         return $store;
     }
 
     public function show(Request $request)
     {
         $store = $this->store($request);
+
         return response()->json([
             'success' => true,
             'data' => [
@@ -46,6 +48,7 @@ class SubscriptionController extends Controller
         $plan = SubscriptionPlan::query()->where('is_active', true)->findOrFail($request->validated('plan_id'));
         $actor = $request->user();
         $payment = $this->service->createPaymentRequest($store, $plan, $request->validated('billing_period'), $actor, $request->validated('idempotency_key'), $request->ip(), $request->userAgent());
+
         return response()->json(['success' => true, 'data' => $payment], 201);
     }
 
@@ -57,12 +60,14 @@ class SubscriptionController extends Controller
         $file = $request->file('proof');
         $path = $file->store('subscription-proofs/'.$store->id, 'local');
         $updated = $this->service->submitProof($payment, 'local', $path, $actor, $request->ip(), $request->userAgent());
+
         return response()->json(['success' => true, 'data' => $updated]);
     }
 
     public function payments(Request $request)
     {
         $store = $this->store($request);
+
         return SubscriptionPayment::query()->where('store_id', $store->id)->with('plan')->orderByDesc('id')->paginate((int) $request->input('per_page', 20));
     }
 
@@ -71,6 +76,7 @@ class SubscriptionController extends Controller
         $store = $this->store($request);
         $actor = $request->user();
         $subscription = $this->service->startTrial($store, $actor, $request->ip(), $request->userAgent());
+
         return response()->json(['success' => true, 'data' => $subscription]);
     }
 }

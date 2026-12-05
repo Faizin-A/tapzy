@@ -9,27 +9,36 @@
         />
 
         <section v-else-if="notFound" class="px-4 py-8 text-center">
-            <p class="text-sm font-bold text-ink">Antrean tidak ditemukan</p>
-            <p class="mt-2 text-sm leading-6 text-muted">Tautan antrean tidak valid atau sudah tidak tersedia.</p>
+            <p class="text-sm font-extrabold text-ink">Antrean tidak ditemukan</p>
+            <p class="mt-1.5 text-sm leading-6 text-muted">Tautan antrean tidak valid atau sudah tidak tersedia.</p>
         </section>
 
         <template v-else-if="tracking?.status === 'completed'">
             <div class="flex flex-1 flex-col items-center justify-center px-4 py-10">
-                <div class="w-full max-w-[320px] rounded-2xl border-2 border-stone-200 bg-white px-6 py-10 text-center">
+                <div class="w-full max-w-[320px] rounded-2xl border border-line bg-white px-6 py-10 text-center shadow-card">
                     <div class="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-success-100">
                         <svg viewBox="0 0 24 24" fill="none" class="h-8 w-8 text-success-600" aria-hidden="true"><path d="M20 6 9 17l-5-5" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
                     </div>
-                    <p class="mt-5 text-lg font-extrabold uppercase tracking-wide text-ink">TRANSAKSI SELESAI</p>
+                    <p class="mt-5 text-lg font-bold uppercase tracking-wide text-ink">TRANSAKSI SELESAI</p>
                 </div>
             </div>
 
             <div v-if="order" class="border-t-2 border-stone-200 px-4 py-4">
-                <h3 class="text-xs font-extrabold uppercase tracking-wide text-muted">RINCIAN PESANAN</h3>
+                <div class="mb-4 rounded-xl px-4 py-3" :class="paymentStatus === 'paid' ? 'border border-success-200 bg-success-50' : 'border border-warning-300 bg-warning-50'">
+                    <div class="flex items-center justify-between gap-3">
+                        <p class="text-xs font-extrabold uppercase tracking-wide" :class="paymentStatus === 'paid' ? 'text-success-800' : 'text-warning-900'">
+                            {{ paymentStatus === 'paid' ? 'SUDAH BAYAR' : 'BELUM BAYAR' }}
+                        </p>
+                        <span class="rounded-full px-2.5 py-1 text-[10px] font-extrabold" :class="paymentStatus === 'paid' ? 'bg-success-600 text-white' : 'bg-warning-200 text-warning-900'">{{ paymentStatus === 'paid' ? 'LUNAS' : 'MENUNGGU PEMBAYARAN' }}</span>
+                    </div>
+                    <p v-if="paymentStatus === 'unpaid'" class="mt-1 text-sm font-bold leading-5 text-warning-900">Silakan bayar ke kasir sebelum pesanan dipanggil.</p>
+                </div>
+                <h3 class="text-xs font-bold uppercase tracking-wide text-muted">RINCIAN PESANAN</h3>
                 <ul class="mt-3">
                     <li v-for="(item, index) in order.items" :key="index" class="border-b border-stone-100 py-3">
                         <div class="flex items-start justify-between gap-3">
                             <div class="min-w-0">
-                                <p class="text-sm font-bold text-ink">{{ item.product_name }}</p>
+                                <p class="text-sm font-semibold leading-5 text-ink">{{ item.product_name }}</p>
                                 <p class="mt-0.5 text-xs text-muted">{{ item.quantity }} x {{ formatRupiah(item.unit_price) }}</p>
                                 <p v-if="item.notes" class="mt-1 text-xs font-bold text-warning-700">{{ item.notes }}</p>
                             </div>
@@ -39,7 +48,7 @@
                 </ul>
                 <div class="mt-3 flex items-center justify-between border-t-2 border-ink pt-3">
                     <span class="text-sm font-extrabold uppercase text-ink">TOTAL</span>
-                    <span class="text-lg font-extrabold text-success-700">{{ formatRupiah(order.total_price) }}</span>
+                    <span class="text-lg font-bold tabular-nums text-success-700">{{ formatRupiah(order.total_price) }}</span>
                 </div>
             </div>
 
@@ -47,7 +56,7 @@
                 <RouterLink
                     v-if="storeToken"
                     :to="{ name: 'store', params: { token: storeToken } }"
-                    class="flex min-h-[44px] w-full items-center justify-center rounded-lg border-2 border-stone-300 text-sm font-bold text-ink transition-colors active:bg-stone-100"
+                    class="flex min-h-[44px] w-full items-center justify-center rounded-xl border border-line bg-white text-sm font-semibold text-ink transition-colors hover:bg-stone-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2"
                 >AMBIL ANTREAN BARU</RouterLink>
                 <p v-else class="text-center text-sm text-muted">
                     Pindai NFC atau QR toko kembali untuk mengambil antrean baru.
@@ -57,11 +66,11 @@
 
         <template v-else-if="tracking?.status === 'cancelled'">
             <div class="flex flex-1 flex-col items-center justify-center px-4 py-10">
-                <div class="w-full max-w-[320px] rounded-2xl border-2 border-stone-200 bg-white px-6 py-10 text-center">
+                <div class="w-full max-w-[320px] rounded-2xl border border-line bg-white px-6 py-10 text-center shadow-card">
                     <div class="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-rose-100">
                         <svg viewBox="0 0 24 24" fill="none" class="h-8 w-8 text-rose-600" aria-hidden="true"><path d="m15 9-6 6m0-6 6 6M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
                     </div>
-                    <p class="mt-5 text-lg font-extrabold uppercase tracking-wide text-ink">ANTREAN DIBATALKAN</p>
+                    <p class="mt-5 text-lg font-bold uppercase tracking-wide text-ink">ANTREAN DIBATALKAN</p>
                     <p class="mt-2 text-sm text-muted">Nomor antrean {{ queueLabel }} telah dibatalkan.</p>
                 </div>
             </div>
@@ -70,7 +79,7 @@
                 <RouterLink
                     v-if="storeToken"
                     :to="{ name: 'store', params: { token: storeToken } }"
-                    class="flex min-h-[44px] w-full items-center justify-center rounded-lg border-2 border-stone-300 text-sm font-bold text-ink transition-colors active:bg-stone-100"
+                    class="flex min-h-[44px] w-full items-center justify-center rounded-xl border border-line bg-white text-sm font-semibold text-ink transition-colors hover:bg-stone-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2"
                 >AMBIL ANTREAN BARU</RouterLink>
                 <p v-else class="text-center text-sm text-muted">
                     Pindai NFC atau QR toko kembali untuk mengambil antrean baru.
@@ -83,10 +92,33 @@
                 :status="tracking?.status ?? 'waiting'"
                 :formatted-number="queueLabel"
                 :currently-serving="tracking?.session?.currently_serving ?? '—'"
-                :waiting-ahead="tracking?.waiting_ahead ?? 0"
+                :waiting-ahead="tracking?.waiting_ahead"
                 :estimated-wait-minutes="tracking?.estimated_wait_minutes"
                 :session-active="Boolean(tracking?.session?.is_active)"
-            />
+            >
+                <template #action>
+                    <button
+                        v-if="canCancel && tracking?.status === 'waiting'"
+                        type="button"
+                        class="mt-3 min-h-[40px] rounded-lg border border-rose-300 bg-white px-3.5 text-xs font-bold text-rose-700 transition-colors hover:bg-rose-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-600 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+                        :disabled="canceling"
+                        @click="cancelQueue"
+                    >{{ canceling ? 'Membatalkan...' : 'Batalkan antrean' }}</button>
+                </template>
+            </CustomerQueueStatusCard>
+
+            <section v-if="order" class="mx-4 mt-4 mb-4 rounded-2xl border px-4 py-3 sm:mx-6" :class="paymentStatus === 'paid' ? 'border-success-200 bg-success-50' : 'border-warning-300 bg-warning-50'" role="status" aria-live="polite">
+                <div class="flex items-center gap-3">
+                    <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl" :class="paymentStatus === 'paid' ? 'bg-success-100 text-success-700' : 'bg-warning-100 text-warning-800'">
+                        <svg v-if="paymentStatus === 'paid'" viewBox="0 0 24 24" fill="none" class="h-5 w-5" aria-hidden="true"><path d="m5 12 4 4L19 6" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                        <svg v-else viewBox="0 0 24 24" fill="none" class="h-5 w-5" aria-hidden="true"><path d="M12 8v4l2.5 2.5M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                    </span>
+                    <div>
+                        <p class="text-sm font-black" :class="paymentStatus === 'paid' ? 'text-success-800' : 'text-warning-900'">{{ paymentStatus === 'paid' ? 'SUDAH BAYAR' : 'SILAHKAN BAYAR KE KASIR' }}</p>
+                        <p class="mt-0.5 text-xs leading-5" :class="paymentStatus === 'paid' ? 'text-success-700' : 'text-warning-800'">{{ paymentStatus === 'paid' ? 'Pembayaran sudah ditandai oleh kasir.' : 'Pesanan akan dipanggil setelah kasir menandai pembayaran.' }}</p>
+                    </div>
+                </div>
+            </section>
 
             <div
                 v-if="isBeingServed"
@@ -95,19 +127,6 @@
                 <p class="text-xs font-bold leading-5 text-success-800">
                     Nomor antrean kamu sedang dipanggil / dilayani oleh petugas.
                 </p>
-            </div>
-
-            <div
-                v-else-if="canCancel"
-                class="flex items-center justify-between gap-3 bg-rose-50 px-4 py-3"
-            >
-                <p class="text-xs font-bold leading-4 text-rose-800">Tolong Klik BATAL Jika Tidak Jadi Antri/Pesan!!</p>
-                <button
-                    type="button"
-                    class="min-h-[40px] shrink-0 rounded-lg bg-rose-600 px-4 text-xs font-extrabold uppercase text-white transition-colors active:bg-rose-700 focus-visible:ring-2 focus-visible:ring-rose-600 focus-visible:ring-offset-2"
-                    :disabled="canceling"
-                    @click="cancelQueue"
-                >{{ canceling ? 'MEMBATALKAN...' : 'BATAL' }}</button>
             </div>
 
             <p v-if="trackingError" class="bg-warning-50 px-4 py-3 text-sm leading-5 text-warning-700" role="alert">
@@ -125,7 +144,7 @@
                     </div>
                     <button
                         type="button"
-                        class="flex h-8 w-8 items-center justify-center rounded-lg bg-white/10 text-white transition-colors active:bg-white/20"
+                        class="flex h-8 w-8 items-center justify-center rounded-lg bg-white/10 text-white transition-colors hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 active:bg-white/20"
                         aria-label="Refresh"
                         @click="loadTracking"
                     >
@@ -138,43 +157,56 @@
                 <div
                     v-for="q in tracking.queue_list"
                     :key="q.formatted_number"
-                    class="flex items-center justify-between gap-3 border-b border-stone-200 px-4 py-3"
-                    :class="q.formatted_number === queueLabel ? 'bg-info-50' : ''"
+                    class="flex items-center justify-between gap-3 border-b border-line px-4 py-3"
+                    :class="q.formatted_number === queueLabel ? (tracking?.status === 'called' ? 'bg-success-50' : 'bg-info-50') : ''"
                 >
                     <div class="flex items-center gap-3">
                         <span
                             class="text-sm font-extrabold"
-                            :class="q.formatted_number === queueLabel ? 'text-info-700' : 'text-ink'"
+                            :class="q.formatted_number === queueLabel ? (tracking?.status === 'called' ? 'text-success-800' : 'text-info-700') : 'text-ink'"
                         >{{ q.formatted_number }}</span>
                         <span
                             class="text-sm font-bold"
-                            :class="q.formatted_number === queueLabel ? 'text-info-700' : 'text-muted'"
+                            :class="q.formatted_number === queueLabel ? (tracking?.status === 'called' ? 'text-success-800' : 'text-info-700') : 'text-muted'"
                         >{{ q.customer_name || '-' }}</span>
                     </div>
                     <span
-                        class="rounded px-2 py-1 text-[10px] font-extrabold uppercase"
+                        class="rounded-md px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide"
                         :class="queueItemBadgeClass(q.status)"
                     >{{ queueItemBadgeText(q.status) }}</span>
                 </div>
             </div>
 
             <div v-if="order" class="border-t-2 border-stone-200 px-4 py-4">
-                <h3 class="text-xs font-extrabold uppercase tracking-wide text-muted">RINCIAN PESANAN</h3>
-                <ul class="mt-3">
-                    <li v-for="(item, index) in order.items" :key="index" class="border-b border-stone-100 py-3">
-                        <div class="flex items-start justify-between gap-3">
-                            <div class="min-w-0">
-                                <p class="text-sm font-bold text-ink">{{ item.product_name }}</p>
-                                <p class="mt-0.5 text-xs text-muted">{{ item.quantity }} x {{ formatRupiah(item.unit_price) }}</p>
-                                <p v-if="item.notes" class="mt-1 text-xs font-bold text-warning-700">{{ item.notes }}</p>
+                <button
+                    type="button"
+                    class="flex min-h-[44px] w-full items-center justify-between rounded-xl border border-line bg-white px-3.5 text-left text-xs font-bold text-ink transition-colors hover:bg-stone-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2"
+                    :aria-expanded="showOrderDetails"
+                    @click="showOrderDetails = !showOrderDetails"
+                >
+                    <span>{{ showOrderDetails ? 'Sembunyikan rincian pesanan kamu' : 'Rincian Pesanan Kamu' }}</span>
+                    <svg viewBox="0 0 24 24" fill="none" class="h-4 w-4 text-muted transition-transform" :class="showOrderDetails ? 'rotate-180' : ''" aria-hidden="true">
+                        <path d="m6 9 6 6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                </button>
+                <div v-if="showOrderDetails" class="mt-3">
+                    <h3 class="text-xs font-bold uppercase tracking-wide text-muted">RINCIAN PESANAN</h3>
+                    <ul class="mt-3">
+                        <li v-for="(item, index) in order.items" :key="index" class="border-b border-stone-100 py-3">
+                            <div class="flex items-start justify-between gap-3">
+                                <div class="min-w-0">
+                                    <p class="text-sm font-semibold leading-5 text-ink">{{ item.product_name }}</p>
+                                    <p class="mt-0.5 text-xs text-muted">{{ item.quantity }} x {{ formatRupiah(item.unit_price) }}</p>
+                                    <p v-if="item.notes" class="mt-1 text-xs font-bold text-warning-700">{{ item.notes }}</p>
+                                </div>
+                                <span class="shrink-0 text-sm font-bold text-ink">{{ formatRupiah(item.subtotal) }}</span>
                             </div>
-                            <span class="shrink-0 text-sm font-bold text-ink">{{ formatRupiah(item.subtotal) }}</span>
-                        </div>
-                    </li>
-                </ul>
-                <div class="mt-3 flex items-center justify-between border-t-2 border-ink pt-3">
-                    <span class="text-sm font-extrabold uppercase text-ink">TOTAL</span>
-                    <span class="text-lg font-extrabold text-ink">{{ formatRupiah(order.total_price) }}</span>
+                        </li>
+                    </ul>
+                    <div class="mt-3 flex items-center justify-between border-t-2 border-ink pt-3">
+                        <span class="text-sm font-extrabold uppercase text-ink">TOTAL</span>
+                        <span class="text-lg font-extrabold text-ink">{{ formatRupiah(order.total_price) }}</span>
+                    </div>
                 </div>
             </div>
 
@@ -182,12 +214,12 @@
                 <RouterLink
                     v-if="canOrderMore"
                     :to="{ name: 'menu', params: { token: storeToken } }"
-                    class="flex min-h-[44px] w-full items-center justify-center rounded-lg bg-info-600 text-sm font-extrabold uppercase text-white transition-colors active:bg-info-700"
+                    class="flex min-h-[44px] w-full items-center justify-center rounded-xl bg-info-600 text-sm font-bold uppercase text-white transition-colors hover:bg-info-700 active:bg-info-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-info-600 focus-visible:ring-offset-2"
                 >PESAN MENU</RouterLink>
                 <RouterLink
                     v-if="storeToken"
                     :to="{ name: 'store', params: { token: storeToken } }"
-                    class="flex min-h-[44px] w-full items-center justify-center rounded-lg border-2 border-stone-300 text-sm font-bold text-ink transition-colors active:bg-stone-100"
+                    class="flex min-h-[44px] w-full items-center justify-center rounded-xl border border-line bg-white text-sm font-semibold text-ink transition-colors hover:bg-stone-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2"
                 >KEMBALI KE TOKO</RouterLink>
             </div>
         </template>
@@ -211,7 +243,9 @@ const route = useRoute();
 const accessToken = computed(() => String(route.params.accessToken ?? ''));
 const queueContext = ref(null);
 const storedOrder = ref(null);
-const order = computed(() => storedOrder.value?.order ?? null);
+const order = computed(() => tracking.value ? (tracking.value.order ?? null) : (storedOrder.value?.order ?? null));
+const paymentStatus = computed(() => order.value?.payment_status ?? 'unpaid');
+const showOrderDetails = ref(false);
 const loading = ref(true);
 const tracking = ref(null);
 const trackingError = ref(null);
@@ -343,6 +377,7 @@ function resetForToken(token) {
     abortTrackingRequest();
     stopPolling();
     stopRealtimeSubscription();
+    showOrderDetails.value = false;
     refreshPending.value = false;
     tracking.value = null;
     trackingError.value = null;

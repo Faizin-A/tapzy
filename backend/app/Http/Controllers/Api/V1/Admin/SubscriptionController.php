@@ -20,6 +20,7 @@ class SubscriptionController extends Controller
         if ($request->filled('status')) {
             $query->where('status', $request->string('status'));
         }
+
         return $query->paginate((int) $request->input('per_page', 20));
     }
 
@@ -32,6 +33,7 @@ class SubscriptionController extends Controller
     {
         $actor = $request->user();
         $subscription = $this->service->startTrial($store, $actor, $request->ip(), $request->userAgent());
+
         return response()->json(['success' => true, 'data' => $subscription]);
     }
 
@@ -39,6 +41,7 @@ class SubscriptionController extends Controller
     {
         $actor = $request->user();
         $updated = $this->service->extend($subscription, (int) $request->validated('days'), $actor, $request->validated('reason'), $request->ip(), $request->userAgent());
+
         return response()->json(['success' => true, 'data' => $updated]);
     }
 
@@ -46,6 +49,7 @@ class SubscriptionController extends Controller
     {
         $actor = $request->user();
         $updated = $this->service->suspend($subscription, $request->validated('reason'), $actor, $request->ip(), $request->userAgent());
+
         return response()->json(['success' => true, 'data' => $updated]);
     }
 
@@ -53,6 +57,7 @@ class SubscriptionController extends Controller
     {
         $actor = $request->user();
         $updated = $this->service->reactivate($subscription, $actor, $request->ip(), $request->userAgent());
+
         return response()->json(['success' => true, 'data' => $updated]);
     }
 }

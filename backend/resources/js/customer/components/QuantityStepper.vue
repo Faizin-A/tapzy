@@ -1,19 +1,20 @@
 <template>
-    <div class="inline-flex items-center">
+    <div class="inline-flex items-center rounded-xl border border-line bg-white shadow-sm">
         <button
             type="button"
-            class="flex h-10 w-10 items-center justify-center rounded-l-lg border-2 border-r-0 border-stone-300 text-lg font-bold text-ink transition-colors active:bg-stone-100 disabled:cursor-not-allowed disabled:text-stone-300"
+            class="flex h-11 w-11 items-center justify-center rounded-l-xl text-lg font-extrabold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-inset active:bg-stone-100 disabled:cursor-not-allowed disabled:text-stone-300"
+            :class="quantity <= 1 && min === 0 ? 'text-rose-600 hover:bg-rose-50' : 'text-ink hover:bg-canvas'"
             :disabled="disabled || quantity <= min"
-            aria-label="Kurangi jumlah"
+            :aria-label="quantity <= 1 && min === 0 ? 'Batalkan item' : 'Kurangi jumlah'"
             @click="$emit('decrease')"
         >&minus;</button>
         <span
-            class="flex h-10 min-w-[36px] items-center justify-center border-y-2 border-stone-300 bg-white px-1 text-sm font-extrabold text-ink"
+            class="flex h-11 min-w-[38px] items-center justify-center border-x border-line bg-canvas px-1.5 text-sm font-bold tabular-nums text-ink"
             aria-live="polite"
         >{{ quantity }}</span>
         <button
             type="button"
-            class="flex h-10 w-10 items-center justify-center rounded-r-lg border-2 border-l-0 border-stone-300 text-lg font-bold text-ink transition-colors active:bg-stone-100 disabled:cursor-not-allowed disabled:text-stone-300"
+            class="flex h-11 w-11 items-center justify-center rounded-r-xl text-lg font-extrabold text-brand-700 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-inset hover:bg-brand-50 active:bg-brand-100 disabled:cursor-not-allowed disabled:text-stone-300"
             :disabled="disabled || quantity >= max"
             aria-label="Tambah jumlah"
             @click="$emit('increase')"
@@ -29,7 +30,7 @@ defineProps({
     },
     min: {
         type: Number,
-        default: 1,
+        default: 0,
     },
     max: {
         type: Number,

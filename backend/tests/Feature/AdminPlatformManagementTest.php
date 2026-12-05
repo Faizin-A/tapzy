@@ -2,18 +2,19 @@
 
 namespace Tests\Feature;
 
+use App\Models\MerchantNotification;
 use App\Models\Store;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
 
 class AdminPlatformManagementTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_super_admin_and_merchant_can_login_using_username(): void
+    public function test_super_admin_username_and_merchant_store_code_login_are_supported(): void
     {
         $store = $this->store('username-login');
         $admin = User::factory()->superAdmin()->create(['username' => 'platform_admin', 'password' => 'password']);
@@ -21,9 +22,13 @@ class AdminPlatformManagementTest extends TestCase
 
         $this->withSpaOrigin()->postJson('/api/v1/auth/login', ['username' => $admin->username, 'password' => 'password'])->assertOk()->assertJsonPath('data.username', 'platform_admin');
         auth()->logout();
-        $this->withSpaOrigin()->postJson('/api/v1/auth/login', ['username' => $merchant->username, 'password' => 'password'])->assertOk()->assertJsonPath('data.username', 'shop_manager');
+        $this->withSpaOrigin()->postJson('/api/v1/auth/login', [
+            'store_code' => $store->store_code,
+            'username' => $merchant->username,
+            'password' => 'password',
+        ])->assertOk()->assertJsonPath('data.username', 'shop_manager');
         auth()->logout();
-        $this->withSpaOrigin()->postJson('/api/v1/auth/login', ['email' => $merchant->email, 'password' => 'password'])->assertOk()->assertJsonPath('data.username', 'shop_manager');
+        $this->withSpaOrigin()->postJson('/api/v1/auth/login', ['email' => $merchant->email, 'password' => 'password'])->assertUnprocessable();
         auth()->logout();
         $this->withSpaOrigin()->postJson('/api/v1/auth/login', ['username' => 'missing_user', 'password' => 'password'])->assertUnprocessable();
     }
@@ -46,11 +51,35 @@ class AdminPlatformManagementTest extends TestCase
         self::assertTrue(Hash::check('Long-Test-Password-123', $merchant->password));
     }
 
+    public function test_super_admin_merchant_creation_cannot_select_role_or_activation_lifecycle(): void
+    {
+        $store = $this->store('merchant-create-protected-fields');
+        $admin = User::factory()->superAdmin()->create();
+
+        $this->adminRequest($admin)->postJson('/api/v1/admin/merchants', [
+            'name' => 'Protected Merchant',
+            'username' => 'protected_merchant',
+            'email' => 'protected-merchant@example.test',
+            'password' => 'Long-Test-Password-123',
+            'password_confirmation' => 'Long-Test-Password-123',
+            'store_id' => $store->id,
+            'role' => 'super_admin',
+            'is_primary' => true,
+            'activation_status' => 'active',
+            'activated_at' => now()->toISOString(),
+            'activation_expires_at' => now()->addYear()->toISOString(),
+        ])->assertUnprocessable()->assertJsonValidationErrors([
+            'role', 'activation_status', 'activated_at', 'activation_expires_at',
+        ]);
+
+        $this->assertDatabaseMissing('users', ['email' => 'protected-merchant@example.test']);
+    }
+
     public function test_super_admin_can_manually_assign_and_unassign_primary_merchant(): void
     {
         $store = $this->store('manual-primary');
         $admin = User::factory()->superAdmin()->create();
-        $merchant = User::factory()->merchant($store)->create(['is_primary' => false]);
+        $merchant = User::factory()->merchant($store)->primary(false)->create();
 
         $this->adminRequest($admin)->patchJson("/api/v1/admin/merchants/{$merchant->id}/primary")
             ->assertOk()->assertJsonPath('data.is_primary', true);
@@ -90,8 +119,8 @@ class AdminPlatformManagementTest extends TestCase
     {
         $store = $this->store('merchant-delete');
         $admin = User::factory()->superAdmin()->create();
-        $primary = User::factory()->merchant($store)->create(['is_primary' => true]);
-        $fallback = User::factory()->merchant($store)->create(['is_primary' => false]);
+        $primary = User::factory()->merchant($store)->primary()->create();
+        $fallback = User::factory()->merchant($store)->primary(false)->create();
 
         $this->adminRequest($admin)->deleteJson("/api/v1/admin/merchants/{$primary->id}")->assertNoContent();
 
@@ -171,9 +200,78 @@ class AdminPlatformManagementTest extends TestCase
     public function test_merchant_cannot_call_super_admin_account_api(): void
     {
         $store = $this->store('merchant-no-admin');
+        $otherStore = $this->store('merchant-no-admin-other');
         $merchant = User::factory()->merchant($store)->create();
+        $otherMerchant = User::factory()->merchant($otherStore)->create();
         $this->merchantRequest($merchant)->getJson('/api/v1/admin/merchants')->assertForbidden();
         $this->merchantRequest($merchant)->patchJson("/api/v1/admin/merchants/{$merchant->id}/primary")->assertForbidden();
+        $this->merchantRequest($merchant)->patchJson("/api/v1/admin/merchants/{$otherMerchant->id}", [
+            'store_id' => $store->id,
+        ])->assertForbidden();
+    }
+
+    public function test_merchant_self_update_cannot_change_role_tenant_primary_or_activation_state(): void
+    {
+        $store = $this->store('merchant-self-privilege');
+        $otherStore = $this->store('merchant-self-other-store');
+        $merchant = User::factory()->merchant($store)->create();
+        $before = $merchant->fresh();
+
+        $this->merchantRequest($merchant)->patchJson('/api/v1/merchant/account', [
+            'name' => 'Attempted change',
+            'role' => 'super_admin',
+            'store_id' => $otherStore->id,
+            'is_primary' => true,
+            'activation_status' => 'pending_activation',
+            'activated_at' => now()->toISOString(),
+            'activation_expires_at' => now()->addYear()->toISOString(),
+        ])->assertUnprocessable()->assertJsonValidationErrors([
+            'role', 'store_id', 'is_primary', 'activation_status', 'activated_at', 'activation_expires_at',
+        ]);
+
+        $after = $merchant->fresh();
+        self::assertSame($before->name, $after->name);
+        self::assertSame('merchant', $after->role);
+        self::assertSame($store->id, (int) $after->store_id);
+        self::assertFalse($after->is_primary);
+        self::assertSame('active', $after->activation_status);
+        self::assertEquals($before->activated_at, $after->activated_at);
+        self::assertEquals($before->activation_expires_at, $after->activation_expires_at);
+    }
+
+    public function test_super_admin_can_move_merchant_to_valid_store_but_cannot_change_its_role(): void
+    {
+        $sourceStore = $this->store('merchant-move-source');
+        $destinationStore = $this->store('merchant-move-destination');
+        $admin = User::factory()->superAdmin()->create();
+        $merchant = User::factory()->merchant($sourceStore)->create();
+
+        $this->adminRequest($admin)->patchJson("/api/v1/admin/merchants/{$merchant->id}", [
+            'store_id' => $destinationStore->id,
+            'role' => 'super_admin',
+        ])->assertUnprocessable()->assertJsonValidationErrors('role');
+
+        $this->adminRequest($admin)->patchJson("/api/v1/admin/merchants/{$merchant->id}", [
+            'store_id' => $destinationStore->id,
+        ])->assertOk()->assertJsonPath('data.store_id', $destinationStore->id);
+
+        $this->assertDatabaseHas('users', [
+            'id' => $merchant->id,
+            'role' => 'merchant',
+            'store_id' => $destinationStore->id,
+        ]);
+
+        $deletedStore = $this->store('merchant-move-deleted-destination');
+        $deletedStore->delete();
+        $this->adminRequest($admin)->patchJson("/api/v1/admin/merchants/{$merchant->id}", [
+            'store_id' => $deletedStore->id,
+        ])->assertUnprocessable()->assertJsonValidationErrors('store_id');
+
+        $this->assertDatabaseHas('users', [
+            'id' => $merchant->id,
+            'role' => 'merchant',
+            'store_id' => $destinationStore->id,
+        ]);
     }
 
     public function test_primary_assignment_is_scoped_to_the_selected_merchants_store(): void
@@ -181,8 +279,8 @@ class AdminPlatformManagementTest extends TestCase
         $storeA = $this->store('primary-scope-a');
         $storeB = $this->store('primary-scope-b');
         $admin = User::factory()->superAdmin()->create();
-        $merchantA = User::factory()->merchant($storeA)->create(['is_primary' => true]);
-        $merchantB = User::factory()->merchant($storeB)->create(['is_primary' => false]);
+        $merchantA = User::factory()->merchant($storeA)->primary()->create();
+        $merchantB = User::factory()->merchant($storeB)->primary(false)->create();
 
         $this->adminRequest($admin)->patchJson("/api/v1/admin/merchants/{$merchantB->id}/primary", ['store_id' => $storeA->id])
             ->assertOk()->assertJsonPath('data.store_id', $storeB->id)->assertJsonPath('data.is_primary', true);
@@ -196,7 +294,7 @@ class AdminPlatformManagementTest extends TestCase
         $admin = User::factory()->superAdmin()->create();
         $withoutPrimary = $this->store('store-without-primary');
         $withPrimary = $this->store('store-with-primary');
-        User::factory()->merchant($withPrimary)->create(['is_primary' => true]);
+        User::factory()->merchant($withPrimary)->primary()->create();
 
         $response = $this->adminRequest($admin)->getJson('/api/v1/admin/stores?per_page=100')->assertOk();
         $stores = collect($response->json('data'))->keyBy('id');
@@ -228,7 +326,7 @@ class AdminPlatformManagementTest extends TestCase
         $store = $this->store('notification-history');
         $recipientStore = $this->store('notification-recipient');
         $recipient = User::factory()->merchant($recipientStore)->create();
-        $notification = \App\Models\MerchantNotification::query()->create([
+        $notification = MerchantNotification::query()->create([
             'store_id' => $store->id,
             'recipient_user_id' => $recipient->id,
             'sender_user_id' => $admin->id,
@@ -277,6 +375,7 @@ class AdminPlatformManagementTest extends TestCase
     {
         Auth::forgetGuards();
         app('session')->forgetDrivers();
+
         return $this->withSpaOrigin()->withSession(['auth_session_generation' => 1])->actingAs($admin, 'web');
     }
 
@@ -284,6 +383,7 @@ class AdminPlatformManagementTest extends TestCase
     {
         Auth::forgetGuards();
         app('session')->forgetDrivers();
+
         return $this->withSpaOrigin()->withSession(['auth_session_generation' => 1])->actingAs($merchant, 'web');
     }
 

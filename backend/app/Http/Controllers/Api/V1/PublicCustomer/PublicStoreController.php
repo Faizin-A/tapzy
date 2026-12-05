@@ -13,6 +13,7 @@ use App\Services\Customer\CustomerQueueCreationService;
 use App\Services\Customer\PublicProductCatalogService;
 use App\Services\Customer\PublicStoreQueueService;
 use App\Services\Customer\PublicStoreResolutionService;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -27,18 +28,22 @@ class PublicStoreController extends Controller
 
     /**
      * Return the public profile for the store identified by the given NFC/QR
-     * token. Returns HTTP 404 if the token is invalid or the store/card is not
-     * operational. Never updates last_used_at.
+     * token. Inactive cards remain visible only to support merchant activation;
+     * queue and ordering endpoints continue to require an operational card.
      */
     public function show(string $token): PublicStoreResource
     {
-        $resolved = $this->resolver->resolve($token);
+        $resolved = $this->resolver->resolveLanding($token);
 
         if ($resolved === null) {
             abort(404);
         }
 
-        return PublicStoreResource::make($resolved['store']);
+        $store = $resolved['store'];
+        $store->setAttribute('card_active', $resolved['card']->is_active);
+        $store->setAttribute('merchant_activation_available', $resolved['merchant_activation_available']);
+
+        return PublicStoreResource::make($store);
     }
 
     /**
@@ -117,7 +122,7 @@ class PublicStoreController extends Controller
         }
 
         if (! ($resolved['can_create_queue'] ?? true)) {
-            throw new \Illuminate\Http\Exceptions\HttpResponseException(response()->json([
+            throw new HttpResponseException(response()->json([
                 'success' => false,
                 'message' => 'Subscription toko telah berakhir.',
                 'error_code' => 'SUBSCRIPTION_EXPIRED',

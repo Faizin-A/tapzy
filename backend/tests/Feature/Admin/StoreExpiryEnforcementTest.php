@@ -7,7 +7,6 @@ use App\Models\User;
 use App\Support\TenantContext;
 use Carbon\Carbon;
 use Carbon\CarbonImmutable;
-use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
@@ -44,7 +43,7 @@ class StoreExpiryEnforcementTest extends TestCase
         parent::tearDown();
     }
 
-    public function test_expired_store_is_rejected_at_login_and_on_merchant_requests(): void
+    public function test_expired_store_remains_available_until_manually_deactivated(): void
     {
         $store = $this->createStore(expiresAt: now()->addDay());
         $merchant = $this->createMerchant($store);
@@ -55,13 +54,12 @@ class StoreExpiryEnforcementTest extends TestCase
         $store->expires_at = now()->subMinute();
         $store->save();
 
-        $this->withSpaOrigin()->getJson('/api/v1/testing/merchant/context')->assertForbidden();
-        $this->withSpaOrigin()->getJson('/api/v1/auth/me')->assertForbidden();
+        $this->assertTrue($store->fresh()->isExpired());
+        $this->withSpaOrigin()->getJson('/api/v1/testing/merchant/context')->assertOk();
+        $this->withSpaOrigin()->getJson('/api/v1/auth/me')->assertOk();
 
         $this->withSpaOrigin()->postJson('/api/v1/auth/logout')->assertNoContent();
-        $this->login($merchant)
-            ->assertUnprocessable()
-            ->assertJsonPath('errors.email.0', 'Email atau password salah.');
+        $this->login($merchant)->assertOk();
     }
 
     public function test_super_admin_login_is_not_affected_by_store_expiry(): void
@@ -73,7 +71,7 @@ class StoreExpiryEnforcementTest extends TestCase
             ->assertJsonPath('data.role', 'super_admin');
     }
 
-    public function test_tenant_context_rejects_expired_store(): void
+    public function test_tenant_context_accepts_expired_but_manually_active_store(): void
     {
         $activeStore = $this->createStore(expiresAt: now()->addDay());
         $activeMerchant = $this->createMerchant($activeStore);
@@ -85,8 +83,9 @@ class StoreExpiryEnforcementTest extends TestCase
         $expiredStore = $this->createStore(expiresAt: now()->subMinute());
         $expiredMerchant = $this->createMerchant($expiredStore);
 
-        $this->expectException(AuthorizationException::class);
-        (new TenantContext)->setMerchantStore($expiredMerchant, $expiredStore);
+        $expiredContext = new TenantContext;
+        $expiredContext->setMerchantStore($expiredMerchant, $expiredStore);
+        $this->assertSame($expiredStore->id, $expiredContext->storeId());
     }
 
     public function test_expiry_boundary_is_inclusive_and_one_second_later_is_valid(): void
@@ -112,10 +111,10 @@ class StoreExpiryEnforcementTest extends TestCase
         $this->assertNotNull($fresh);
         $this->assertTrue($fresh->is_active);
         $this->assertTrue($fresh->isExpired());
-        $this->assertFalse($fresh->isOperational());
+        $this->assertTrue($fresh->isOperational());
     }
 
-    public function test_extending_expiry_restores_merchant_access(): void
+    public function test_changing_expiry_does_not_change_merchant_access(): void
     {
         $store = $this->createStore(expiresAt: now()->addDay());
         $merchant = $this->createMerchant($store);
@@ -125,11 +124,25 @@ class StoreExpiryEnforcementTest extends TestCase
 
         $store->expires_at = now()->subMinute();
         $store->save();
-        $this->withSpaOrigin()->getJson('/api/v1/testing/merchant/context')->assertForbidden();
+        $this->withSpaOrigin()->getJson('/api/v1/testing/merchant/context')->assertOk();
 
         $store->expires_at = now()->addYear();
         $store->save();
         $this->withSpaOrigin()->getJson('/api/v1/testing/merchant/context')->assertOk();
+    }
+
+    public function test_manual_store_deactivation_still_blocks_merchant_login_and_tenant_context(): void
+    {
+        $store = $this->createStore(expiresAt: now()->addYear(), active: true);
+        $merchant = $this->createMerchant($store);
+
+        $this->login($merchant)->assertOk();
+        $store->is_active = false;
+        $store->save();
+
+        $this->withSpaOrigin()->getJson('/api/v1/testing/merchant/context')->assertForbidden();
+        $this->withSpaOrigin()->postJson('/api/v1/auth/logout')->assertNoContent();
+        $this->login($merchant)->assertUnprocessable();
     }
 
     public function test_store_scopes_split_expired_expiring_and_valid_stores(): void
@@ -149,7 +162,7 @@ class StoreExpiryEnforcementTest extends TestCase
         );
     }
 
-    public function test_is_operational_requires_active_unexpired_untrashed_store(): void
+    public function test_is_operational_requires_active_untrashed_store_and_ignores_expiry(): void
     {
         $operational = $this->createStore(expiresAt: now()->addDay(), active: true);
         $inactive = $this->createStore(expiresAt: now()->addDay(), active: false);
@@ -159,7 +172,7 @@ class StoreExpiryEnforcementTest extends TestCase
 
         $this->assertTrue($operational->isOperational());
         $this->assertFalse($inactive->isOperational());
-        $this->assertFalse($expired->isOperational());
+        $this->assertTrue($expired->isOperational());
         $this->assertFalse($trashed->isOperational());
     }
 
@@ -168,6 +181,7 @@ class StoreExpiryEnforcementTest extends TestCase
         Schema::create('stores', function (Blueprint $table): void {
             $table->id();
             $table->string('name', 150);
+            $table->string('store_code', 20)->unique();
             $table->string('slug', 150)->unique();
             $table->boolean('is_active')->default(true);
             $table->dateTime('expires_at');
@@ -178,11 +192,13 @@ class StoreExpiryEnforcementTest extends TestCase
         Schema::create('users', function (Blueprint $table): void {
             $table->id();
             $table->string('name', 150);
+            $table->string('username', 50)->nullable();
             $table->string('email')->unique();
             $table->timestamp('email_verified_at')->nullable();
             $table->string('password');
             $table->rememberToken();
             $table->string('role');
+            $table->string('activation_status')->default('active');
             $table->unsignedBigInteger('store_id')->nullable();
             $table->unsignedBigInteger('session_generation')->default(1);
             $table->timestamps();
@@ -234,10 +250,11 @@ class StoreExpiryEnforcementTest extends TestCase
 
     private function login(User $user): TestResponse
     {
-        return $this->withSpaOrigin()->postJson('/api/v1/auth/login', [
-            'email' => $user->email,
-            'password' => 'correct-password',
-        ]);
+        $credentials = $user->role === 'merchant'
+            ? ['store_code' => $user->store->store_code, 'username' => $user->username]
+            : ['email' => $user->email];
+
+        return $this->withSpaOrigin()->postJson('/api/v1/auth/login', $credentials + ['password' => 'correct-password']);
     }
 
     private function withSpaOrigin(): static
@@ -254,6 +271,7 @@ class StoreExpiryEnforcementTest extends TestCase
     ): Store {
         return Store::create([
             'name' => 'Store '.bin2hex(random_bytes(4)),
+            'store_code' => 'TAPZY-'.strtoupper(bin2hex(random_bytes(3))),
             'slug' => 'store-'.bin2hex(random_bytes(6)),
             'is_active' => $active,
             'expires_at' => $expiresAt,
@@ -265,10 +283,12 @@ class StoreExpiryEnforcementTest extends TestCase
         $user = new User([
             'name' => 'Merchant',
             'email' => 'merchant-'.bin2hex(random_bytes(6)).'@example.test',
+            'username' => 'merchant-'.bin2hex(random_bytes(6)),
             'password' => 'correct-password',
         ]);
         $user->role = 'merchant';
         $user->store_id = $store->getKey();
+        $user->activation_status = 'active';
         $user->save();
 
         return $user;

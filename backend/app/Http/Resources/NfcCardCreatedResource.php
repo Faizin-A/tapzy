@@ -15,6 +15,8 @@ class NfcCardCreatedResource extends NfcCardResource
         private readonly string $publicToken,
         private readonly ?array $qrCode = null,
         private readonly ?string $publicUrl = null,
+        private readonly ?string $activationCode = null,
+        private readonly ?string $activationCodeExpiresAt = null,
     ) {
         parent::__construct($resource);
     }
@@ -35,6 +37,9 @@ class NfcCardCreatedResource extends NfcCardResource
         if ($this->qrCode !== null) {
             $payload['qr_code'] = $this->qrCode;
         }
+
+        $payload['activation_code'] = $this->activationCode;
+        $payload['activation_code_expires_at'] = $this->activationCodeExpiresAt;
 
         return $payload;
     }

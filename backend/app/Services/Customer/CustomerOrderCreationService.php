@@ -121,6 +121,8 @@ class CustomerOrderCreationService
                 $order->nfc_card_id = $queue->nfc_card_id;
                 $order->customer_name = $queue->customer_name;
                 $order->status = 'pending';
+                $order->payment_status = 'unpaid';
+                $order->paid_at = null;
                 $order->notes = $validatedData['notes'] ?? null;
                 $order->total_items = 0;
                 $order->subtotal = '0.00';
