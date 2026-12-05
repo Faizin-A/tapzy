@@ -2,18 +2,29 @@
 
 ## 1. Server Prerequisites
 
+Runtime minimum proyek adalah **PHP 8.4.1**. Paket PHP 8.4 tidak dijamin
+tersedia dari repository default Ubuntu; gunakan sumber paket yang sesuai
+dengan kebijakan deployment dan pastikan versi patch minimum 8.4.1 terpasang.
+
 Install on Ubuntu 24.04 LTS:
 
 ```bash
 sudo apt update
 sudo apt install -y nginx mysql-server redis-server supervisor certbot python3-certbot-nginx unzip
-sudo apt install -y php8.3-fpm php8.3-cli php8.3-mysql php8.3-mbstring php8.3-xml php8.3-curl php8.3-zip php8.3-gd
+sudo apt install -y php8.4-fpm php8.4-cli php8.4-mysql php8.4-mbstring php8.4-xml php8.4-curl php8.4-zip php8.4-gd
+```
+
+Verifikasi runtime setelah instalasi:
+
+```bash
+php -v
+php-fpm8.4 -v
 ```
 
 Enable services:
 
 ```bash
-sudo systemctl enable --now nginx mysql redis-server supervisor php8.3-fpm
+sudo systemctl enable --now nginx mysql redis-server supervisor php8.4-fpm
 ```
 
 ## 2. Application Directory
@@ -70,11 +81,11 @@ Install configs:
 ```bash
 sudo cp deploy/nginx/tapzy.conf /etc/nginx/sites-available/tapzy
 sudo ln -s /etc/nginx/sites-available/tapzy /etc/nginx/sites-enabled/tapzy
-sudo cp deploy/php-fpm/tapzy.conf /etc/php/8.3/fpm/pool.d/tapzy.conf
+sudo cp deploy/php-fpm/tapzy.conf /etc/php/8.4/fpm/pool.d/tapzy.conf
 sudo cp deploy/supervisor/tapzy.conf /etc/supervisor/conf.d/tapzy.conf
 sudo cp deploy/logrotate/tapzy /etc/logrotate.d/tapzy
 sudo nginx -t
-sudo systemctl reload nginx php8.3-fpm
+sudo systemctl reload nginx php8.4-fpm
 sudo supervisorctl reread
 sudo supervisorctl update
 ```

@@ -1212,7 +1212,7 @@ Jika belum ada teknologi yang ditentukan, gunakan stack berikut:
 ## Backend
 
 - Laravel 13.
-- PHP 8.3 atau lebih baru.
+- PHP 8.4.1 atau lebih baru.
 - Laravel REST API.
 - Laravel Sanctum untuk autentikasi yang sesuai.
 - Laravel Reverb untuk real-time.
