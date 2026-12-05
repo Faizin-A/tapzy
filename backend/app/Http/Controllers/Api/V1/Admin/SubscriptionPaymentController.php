@@ -7,7 +7,8 @@ use App\Http\Requests\Admin\Subscription\RejectPaymentRequest;
 use App\Models\SubscriptionPayment;
 use App\Services\Subscription\SubscriptionService;
 use Illuminate\Http\Request;
-use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Illuminate\Support\Facades\Storage;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class SubscriptionPaymentController extends Controller
 {
@@ -44,13 +45,30 @@ class SubscriptionPaymentController extends Controller
         return response()->json(['success' => true, 'data' => $updated]);
     }
 
-    public function proof(SubscriptionPayment $payment): BinaryFileResponse
+    public function proof(SubscriptionPayment $payment): StreamedResponse
     {
-        abort_unless($payment->proof_path !== null, 404);
+        $path = $payment->proof_path;
         $disk = $payment->proof_disk ?: 'local';
-        $path = storage_path('app/'.$payment->proof_path);
-        abort_unless(is_file($path), 404);
 
-        return response()->file($path, ['Content-Type' => mime_content_type($path) ?: 'application/octet-stream']);
+        if (! is_string($path) || $path === '' || config('filesystems.disks.'.$disk) === null) {
+            abort(404);
+        }
+
+        try {
+            $storage = Storage::disk($disk);
+            $exists = $storage->exists($path);
+        } catch (\Throwable) {
+            abort(404);
+        }
+
+        if (! $exists) {
+            abort(404);
+        }
+
+        try {
+            return $storage->response($path, null, [], 'attachment');
+        } catch (\Throwable) {
+            abort(404);
+        }
     }
 }
