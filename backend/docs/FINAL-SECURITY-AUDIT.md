@@ -653,7 +653,7 @@ Hasil command:
 
 ### 13.2 F-02 — `deploy/.env.production.example` ter-ignore
 
-**Status: FIXED secara lokal; `git add` belum dilakukan sesuai batasan tugas.**
+**Status: FIXED dan sudah masuk commit `2eb5e98`.**
 
 Perubahan:
 
@@ -670,13 +670,19 @@ git check-ignore -v deploy/.env.production.example
 git check-ignore deploy/.env.production.example
 # exit 1 (tidak di-ignore)
 
-git status --short -- deploy/.env.production.example
-# ?? deploy/.env.production.example
+git ls-files -- deploy/.env.production.example
+# deploy/.env.production.example
+
+git show --stat --oneline 2eb5e98
+# 2eb5e98 fix(security): remediate payment proof and deployment template findings
+# ... deploy/.env.production.example | 88 +++
 ```
 
-`.env`, `backend/.env`, dan `deploy/.env` tetap ter-ignore. Template belum masuk
-index karena tidak ada `git add` pada tugas ini; saat commit, deployer perlu
-menambahkan `deploy/.env.production.example` secara eksplisit.
+`.env`, `backend/.env`, dan `deploy/.env` tetap ter-ignore dan tidak masuk
+commit. `deploy/.env.production.example` sudah tracked dan sudah masuk commit
+`2eb5e98`; tidak ada lagi langkah `git add` yang tertunda untuk template ini.
+Koreksi ini hanya memperbarui status pasca-commit dan tidak mengubah temuan
+historis F-02 pada Bagian 6–12.
 
 ### 13.3 Batasan yang Masih Berlaku
 
@@ -692,8 +698,8 @@ menambahkan `deploy/.env.production.example` secara eksplisit.
 ### 13.4 Status Setelah Remediasi
 
 - F-01: FIXED (terverifikasi SQLite).
-- F-02: FIXED secara lokal, menunggu `git add`/commit template.
-- Temuan Low terbuka: 0 setelah template di-commit.
+- F-02: FIXED dan sudah masuk commit `2eb5e98`.
+- Temuan Low terbuka: 0 (F-01 dan F-02 sudah di-commit).
 - Temuan Informational terbuka: 5 (F-03–F-07).
 - Critical/High/Medium: 0.
 - Pemeriksaan BLOCKED: MySQL dan infrastruktur staging/produksi (lihat Bagian 11).
