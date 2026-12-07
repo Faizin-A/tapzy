@@ -8,7 +8,7 @@
     create 0640 www-data www-data
     sharedscripts
     postrotate
-        /usr/bin/systemctl reload php8.3-fpm >/dev/null 2>&1 || true
+        /usr/bin/systemctl reload php8.4-fpm >/dev/null 2>&1 || true
     endscript
 }
 
