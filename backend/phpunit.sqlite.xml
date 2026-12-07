@@ -11,7 +11,9 @@
             <file>tests/Feature/Admin/StoreExpiryEnforcementTest.php</file>
             <file>tests/Feature/Admin/StoreLifecycleTest.php</file>
             <file>tests/Feature/Admin/StoreManagementTest.php</file>
+            <file>tests/Feature/Admin/MerchantRecoveryTokenTest.php</file>
             <file>tests/Feature/AuthenticationAndTenantTest.php</file>
+            <file>tests/Feature/Merchant/MerchantPasswordRecoveryTest.php</file>
             <file>tests/Feature/OrderItemModelTest.php</file>
             <file>tests/Feature/OrderModelTest.php</file>
             <file>tests/Feature/ProductModelTest.php</file>

@@ -601,7 +601,7 @@ sebelum produksi.**
 ## 13. Pembaruan Status Remediasi (Pasca-Audit)
 
 Bagian ini ditambahkan setelah audit awal dan **tidak mengubah temuan asli pada
-Bagian 6–12**. Lingkup pembaruan hanya F-01 dan F-02; F-03–F-07 tidak disentuh.
+Bagian 6–12**. Bagian ini menambahkan status F-01, F-02, dan F-05; temuan historis lain mengikuti Bagian 6–12.
 
 ### 13.1 F-01 — Download bukti pembayaran admin
 
@@ -684,22 +684,77 @@ commit. `deploy/.env.production.example` sudah tracked dan sudah masuk commit
 Koreksi ini hanya memperbarui status pasca-commit dan tidak mengubah temuan
 historis F-02 pada Bagian 6–12.
 
-### 13.3 Batasan yang Masih Berlaku
+### 13.3 F-05 — Merchant recovery token
+
+**Status: FIXED (kode + feature test), terverifikasi pada SQLite.**
+
+Perubahan:
+
+- Super Admin dapat menerbitkan token one-time untuk merchant tanpa login merchant, baik lewat target merchant maupun request `pending` yang sudah ada.
+- Token plaintext hanya dikembalikan sekali pada respons POST issue/reissue dengan `Cache-Control: no-store` dan `Pragma: no-cache`; index/show, resource, audit, dan log tidak memuat token/digest.
+- Token disimpan sebagai HMAC-SHA-256 dengan `TAPZY_RECOVERY_PEPPER`; pepper kosong fail-closed. TTL default 15 menit melalui `TAPZY_RECOVERY_TOKEN_TTL_MINUTES` (minimum 1).
+- Issuance/reissue baru menginvalidasi token `approved` lama secara transaksional; reissue/revoke tidak dapat dilakukan pada token `used`/`rejected`; completion memakai pesan generik dan mencabut session.
+- Recovery dapat diselesaikan untuk toko inactive/expired tanpa mengubah store atau subscription; user/toko soft-deleted dan non-merchant ditolak.
+- Endpoint merchant request lama tetap menjadi sinyal `pending` tanpa token. Endpoint reset password Super Admin lama tetap tersedia.
+- Rate limiter ditambahkan untuk issue/reissue/revoke admin dan completion per IP + digest token.
+
+Remediasi tiga temuan Low hasil review read-only:
+
+- **L01 — token malformed:** `CompleteMerchantRecoveryRequest` memakai `bail` dan pesan validasi token yang sama dengan service. Token malformed, tidak lengkap, atau berformat salah tidak diteruskan ke HMAC/database dan menghasilkan pesan `Token recovery tidak valid atau sudah kedaluwarsa.`; validasi password tetap terpisah.
+- **L02 — target limiter:** helper limiter me-resolve `user_id` merchant dari recovery request pada saat throttle berjalan, sehingga dua recovery request milik merchant yang sama berbagi bucket target. Merchant berbeda memakai bucket berbeda; target yang tidak dapat di-resolve memakai bucket `unresolved` fail-closed. Limiter admin/IP yang sudah ada tetap dipertahankan.
+- **L03 — redaksi audit free-text dan rejection reason:** `note`, `reason` audit, dan `rejection_reason` dilewatkan ke `AuditLogService::redactSensitiveText()` sebelum disimpan. Nilai 64 karakter alfanumerik (token/digest), pola `Bearer`, assignment kredensial seperti `token=`, `secret=`, `pepper=`, atau `api_key=`, serta credential pada `Authorization: Basic|Bearer` diganti `[REDACTED]`; skema Authorization dipertahankan tetapi credential tidak. `rejection_reason` di database, audit, dan resource Super Admin konsisten memakai versi redacted. Metadata non-sensitif tetap utuh. Deteksi bersifat berbasis pola dan tidak menjamin semua secret arbitrer tanpa label dapat dikenali.
+
+File utama:
+
+- `backend/app/Services/Platform/MerchantRecoveryService.php`
+- `backend/app/Services/Audit/AuditLogService.php`
+- `backend/app/Http/Controllers/Api/V1/Admin/MerchantRecoveryController.php`
+- `backend/app/Http/Controllers/Api/V1/Merchant/RecoveryController.php`
+- `backend/app/Http/Requests/Admin/Merchant/AdminMerchantRecoveryActionRequest.php`
+- `backend/app/Http/Requests/Admin/Merchant/RejectMerchantRecoveryRequest.php`
+- `backend/app/Http/Requests/Merchant/CompleteMerchantRecoveryRequest.php`
+- `backend/app/Http/Resources/MerchantRecoveryRequestResource.php`
+- `backend/app/Providers/AppServiceProvider.php`
+- `backend/tests/Feature/Admin/MerchantRecoveryTokenTest.php`
+- `backend/tests/Feature/Merchant/MerchantPasswordRecoveryTest.php`
+- `backend/phpunit.sqlite.xml`
+
+Hasil command:
+
+```bash
+./vendor/bin/pint --test app/Services/Audit/AuditLogService.php app/Services/Platform/MerchantRecoveryService.php tests/Feature/Admin/MerchantRecoveryTokenTest.php
+# passed
+
+./vendor/bin/phpunit -c phpunit.sqlite.xml tests/Feature/Admin/MerchantRecoveryTokenTest.php tests/Feature/Merchant/MerchantPasswordRecoveryTest.php
+# OK (34 tests, 282 assertions)
+
+./vendor/bin/phpunit -c phpunit.sqlite.xml
+# OK (182 tests, 1551 assertions)
+
+composer validate --no-check-publish
+# ./composer.json is valid
+```
+
+MySQL migration/constraint/concurrency untuk alur ini tetap BLOCKED karena
+`127.0.0.1:3307` tidak tersedia.
+
+### 13.4 Batasan yang Masih Berlaku
 
 - Pengujian tetap dilakukan pada SQLite. MySQL `127.0.0.1:3307` masih BLOCKED
   (tidak ada listener), sehingga migration/constraint/concurrency MySQL belum
   diverifikasi ulang.
 - Verifikasi staging (VPS, domain, TLS, HSTS, CSP, reverse proxy, trusted proxy
   CIDR, backup/restore dengan `age`, dan runtime PHP 8.4.1 tepat) masih BLOCKED.
-- F-03–F-07 tetap Informational dan belum diperbaiki.
+- F-05 sudah ditutup pada 13.3; temuan Informational lain mengikuti Bagian 6–12 sampai ada pembaruan terpisah.
 - Tidak ada commit, push, perubahan `.env`, akses database eksternal, atau
   perubahan rahasia pada pekerjaan remediasi ini.
 
-### 13.4 Status Setelah Remediasi
+### 13.5 Status Setelah Remediasi
 
 - F-01: FIXED (terverifikasi SQLite).
 - F-02: FIXED dan sudah masuk commit `2eb5e98`.
-- Temuan Low terbuka: 0 (F-01 dan F-02 sudah di-commit).
-- Temuan Informational terbuka: 5 (F-03–F-07).
+- F-05: FIXED (terverifikasi SQLite); L01–L03 hasil review read-only sudah diremediasi dan diuji.
+- Temuan Low terbuka: 0 (F-01 dan F-02 sudah di-commit; L01–L03 F-05 sudah ditutup).
+- Temuan Informational lain di luar F-05 mengikuti Bagian 6–12 sampai ada pembaruan terpisah.
 - Critical/High/Medium: 0.
 - Pemeriksaan BLOCKED: MySQL dan infrastruktur staging/produksi (lihat Bagian 11).

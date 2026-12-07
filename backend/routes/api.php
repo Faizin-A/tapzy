@@ -143,7 +143,16 @@ Route::prefix('v1')->group(function () {
             Route::post('/nfc-cards/{card}/replace', [NfcReplacementController::class, 'store'])->whereNumber('card');
             Route::get('/merchant-recovery-requests', [MerchantRecoveryController::class, 'index']);
             Route::get('/merchant-recovery-requests/{recovery}', [MerchantRecoveryController::class, 'show'])->whereNumber('recovery');
-            Route::post('/merchant-recovery-requests/{recovery}/approve', [MerchantRecoveryController::class, 'approve'])->whereNumber('recovery');
+            Route::post('/merchants/{merchant}/recovery-token', [MerchantRecoveryController::class, 'issueForMerchant'])
+                ->whereNumber('merchant')->middleware('throttle:merchant-recovery-issue');
+            Route::post('/merchant-recovery-requests/{recovery}/issue', [MerchantRecoveryController::class, 'issue'])
+                ->whereNumber('recovery')->middleware('throttle:merchant-recovery-issue');
+            Route::post('/merchant-recovery-requests/{recovery}/approve', [MerchantRecoveryController::class, 'approve'])
+                ->whereNumber('recovery')->middleware('throttle:merchant-recovery-issue');
+            Route::post('/merchant-recovery-requests/{recovery}/reissue', [MerchantRecoveryController::class, 'reissue'])
+                ->whereNumber('recovery')->middleware('throttle:merchant-recovery-reissue');
+            Route::post('/merchant-recovery-requests/{recovery}/revoke', [MerchantRecoveryController::class, 'revoke'])
+                ->whereNumber('recovery')->middleware('throttle:merchant-recovery-revoke');
             Route::post('/merchant-recovery-requests/{recovery}/reject', [MerchantRecoveryController::class, 'reject'])->whereNumber('recovery');
         });
 

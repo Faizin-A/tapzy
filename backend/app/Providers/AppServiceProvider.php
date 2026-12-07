@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Models\AuditLog;
+use App\Models\MerchantRecoveryRequest;
 use App\Models\NfcCard;
 use App\Models\Order;
 use App\Models\OrderItem;
@@ -60,7 +61,35 @@ class AppServiceProvider extends ServiceProvider
         });
 
         RateLimiter::for('merchant-recovery-complete', function (Request $request): array {
-            return [Limit::perMinute(5)->by('merchant-recovery-complete:'.(string) $request->ip())];
+            $token = $request->input('token');
+            $tokenIdentifier = is_string($token) && $token !== ''
+                ? hash_hmac('sha256', $token, (string) config('services.tapzy.recovery_pepper'))
+                : '';
+
+            return [
+                Limit::perMinute(5)->by('merchant-recovery-complete-ip:'.(string) $request->ip()),
+                Limit::perMinute(5)->by('merchant-recovery-complete-token:'.$tokenIdentifier),
+            ];
+        });
+
+        RateLimiter::for('merchant-recovery-issue', function (Request $request): array {
+            return [
+                Limit::perHour(10)->by('merchant-recovery-issue-admin:'.($request->user()?->id ?? $request->ip())),
+                Limit::perHour(5)->by('merchant-recovery-issue-target:'.$this->merchantRecoveryTargetKey($request)),
+            ];
+        });
+
+        RateLimiter::for('merchant-recovery-reissue', function (Request $request): array {
+            return [
+                Limit::perHour(10)->by('merchant-recovery-reissue-admin:'.($request->user()?->id ?? $request->ip())),
+                Limit::perHour(5)->by('merchant-recovery-reissue-target:'.$this->merchantRecoveryTargetKey($request)),
+            ];
+        });
+
+        RateLimiter::for('merchant-recovery-revoke', function (Request $request): array {
+            return [
+                Limit::perHour(20)->by('merchant-recovery-revoke-admin:'.($request->user()?->id ?? $request->ip())),
+            ];
         });
 
         RateLimiter::for('nfc-resolve', function (Request $request): array {
@@ -166,5 +195,29 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(AuditLog::class, AuditLogPolicy::class);
         Gate::policy(OrderItem::class, OrderItemPolicy::class);
         Gate::policy(QueueStatusHistory::class, QueueStatusHistoryPolicy::class);
+    }
+
+    private function merchantRecoveryTargetKey(Request $request): string
+    {
+        $merchant = $request->route('merchant');
+        if (is_object($merchant) && isset($merchant->id) && is_numeric($merchant->id)) {
+            return (string) $merchant->id;
+        }
+        if (is_int($merchant) || (is_string($merchant) && ctype_digit($merchant))) {
+            return (string) $merchant;
+        }
+
+        $recovery = $request->route('recovery');
+        if (is_object($recovery) && isset($recovery->user_id) && is_numeric($recovery->user_id)) {
+            return (string) $recovery->user_id;
+        }
+        if (is_int($recovery) || (is_string($recovery) && ctype_digit($recovery))) {
+            $userId = MerchantRecoveryRequest::query()->whereKey((int) $recovery)->value('user_id');
+            if ($userId !== null && is_numeric($userId)) {
+                return (string) $userId;
+            }
+        }
+
+        return 'unresolved';
     }
 }

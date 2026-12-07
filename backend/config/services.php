@@ -39,6 +39,7 @@ return [
         'activation_pepper' => env('TAPZY_ACTIVATION_PEPPER'),
         'merchant_activation_pepper' => env('TAPZY_MERCHANT_ACTIVATION_PEPPER'),
         'recovery_pepper' => env('TAPZY_RECOVERY_PEPPER'),
+        'recovery_token_ttl_minutes' => max(1, (int) env('TAPZY_RECOVERY_TOKEN_TTL_MINUTES', 15)),
         'artifact_key_id' => env('TAPZY_ARTIFACT_KEY_ID', 'local-default'),
         'artifact_key' => env('TAPZY_ARTIFACT_KEY'),
     ],

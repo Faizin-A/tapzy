@@ -34,6 +34,14 @@ class AuditLogService
 
     public const MERCHANT_PASSWORD_RESET = 'merchant.password_reset';
 
+    public const MERCHANT_RECOVERY_TOKEN_ISSUED = 'merchant.recovery_token_issued';
+
+    public const MERCHANT_RECOVERY_TOKEN_REISSUED = 'merchant.recovery_token_reissued';
+
+    public const MERCHANT_RECOVERY_TOKEN_REVOKED = 'merchant.recovery_token_revoked';
+
+    public const MERCHANT_RECOVERY_FAILED = 'merchant.recovery_failed';
+
     public const NFC_CARD_CREATED = 'nfc_card.created';
 
     public const NFC_CARD_UPDATED = 'nfc_card.updated';
@@ -382,6 +390,28 @@ class AuditLogService
         $log->save();
 
         return $log;
+    }
+
+    public function redactSensitiveText(?string $value): ?string
+    {
+        if ($value === null || $value === '') {
+            return $value;
+        }
+
+        foreach ([
+            '/\b[A-Za-z0-9]{64}\b/' => self::REDACTED,
+            '/\bBearer\s+[A-Za-z0-9._~+\/=-]+/i' => 'Bearer '.self::REDACTED,
+            '/\b(authorization)\b(\s*[:=]\s*)((?:Basic|Bearer)\s+)?\S+/i' => '$1$2$3'.self::REDACTED,
+            '/\b(password|passwd|pass|token|secret|pepper|api[_-]?key)\b(\s*[:=]\s*)(\S+)/i' => '$1$2'.self::REDACTED,
+        ] as $pattern => $replacement) {
+            $redacted = preg_replace($pattern, $replacement, $value);
+            if ($redacted === null) {
+                return self::REDACTED;
+            }
+            $value = $redacted;
+        }
+
+        return $value;
     }
 
     /**

@@ -29,7 +29,27 @@ class MerchantPasswordRecoveryTest extends TestCase
             'token' => str_repeat('A', 64),
             'password' => 'elevenchars',
             'password_confirmation' => 'elevenchars',
-        ])->assertUnprocessable()->assertJsonValidationErrors('password');
+        ])->assertUnprocessable()->assertJsonValidationErrors('password')->assertJsonMissingPath('errors.token');
+    }
+
+    public function test_password_recovery_rejects_a_twelve_character_password_without_mixed_case_and_number(): void
+    {
+        $this->postJson('/api/v1/merchant/recovery/complete', [
+            'token' => str_repeat('A', 64),
+            'password' => 'abcdefghijkl',
+            'password_confirmation' => 'abcdefghijkl',
+        ])->assertUnprocessable()->assertJsonValidationErrors('password')->assertJsonMissingPath('errors.token');
+    }
+
+    public function test_malformed_and_unknown_recovery_tokens_have_the_same_generic_response(): void
+    {
+        $message = 'Token recovery tidak valid atau sudah kedaluwarsa.';
+        $malformed = $this->completeRecovery('not-a-valid-token');
+        $unknown = $this->completeRecovery(str_repeat('Z', 64));
+
+        $malformed->assertUnprocessable()->assertJsonPath('message', $message);
+        $unknown->assertUnprocessable()->assertJsonPath('message', $message);
+        self::assertSame($unknown->getContent(), $malformed->getContent());
     }
 
     public function test_valid_password_recovery_is_one_time_and_revokes_existing_database_sessions(): void
@@ -56,19 +76,19 @@ class MerchantPasswordRecoveryTest extends TestCase
 
         $this->postJson('/api/v1/merchant/recovery/complete', [
             'token' => $token,
-            'password' => 'abcdefghijkl',
-            'password_confirmation' => 'abcdefghijkl',
+            'password' => 'New-Recovery-Pass-123',
+            'password_confirmation' => 'New-Recovery-Pass-123',
         ])->assertOk();
 
         $this->assertGreaterThan($oldGeneration, $merchant->fresh()->session_generation);
         $this->assertDatabaseMissing('sessions', ['id' => 'session-before-recovery']);
         $this->assertSame('used', $recovery->fresh()->status);
-        $this->assertTrue(password_verify('abcdefghijkl', $merchant->fresh()->password));
+        $this->assertTrue(password_verify('New-Recovery-Pass-123', $merchant->fresh()->password));
 
         $this->postJson('/api/v1/merchant/recovery/complete', [
             'token' => $token,
-            'password' => 'another-valid-password',
-            'password_confirmation' => 'another-valid-password',
+            'password' => 'Another-Recovery-Pass-456',
+            'password_confirmation' => 'Another-Recovery-Pass-456',
         ])->assertUnprocessable()->assertJsonValidationErrors('token');
     }
 
@@ -97,8 +117,8 @@ class MerchantPasswordRecoveryTest extends TestCase
     {
         return $this->postJson('/api/v1/merchant/recovery/complete', [
             'token' => $token,
-            'password' => 'abcdefghijkl',
-            'password_confirmation' => 'abcdefghijkl',
+            'password' => 'New-Recovery-Pass-123',
+            'password_confirmation' => 'New-Recovery-Pass-123',
         ]);
     }
 

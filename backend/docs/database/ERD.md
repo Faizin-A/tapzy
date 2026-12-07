@@ -282,6 +282,11 @@ Seluruh foreign key telah difinalisasi untuk memastikan perlindungan histori bis
    - Kolom virtual `nfc_cards.active_store_id` (`CASE WHEN deleted_at IS NULL THEN store_id ELSE NULL END`) dipasangi **`UNIQUE KEY uq_store_single_card (active_store_id)`**.
    - Constraint lama `uq_store_card_uid (store_id, card_uid)` dihapus. Soft delete membebaskan slot Store.
 
+5. **Merchant Recovery Request:**
+   - `merchant_recovery_requests.user_id` REFERENCES `users(id)` ON DELETE RESTRICT; token hanya disimpan sebagai `token_digest` unik.
+   - `approved_by_user_id` REFERENCES `users(id)` ON DELETE SET NULL agar histori request tetap ada.
+   - Maksimal satu token `approved` aktif per merchant ditegakkan secara transaksional di aplikasi; reissue/revoke menginvalidasi token lama.
+
 ---
 
 ## 5. Changelog Revisi Desain

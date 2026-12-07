@@ -61,6 +61,16 @@ Pencegahan kebocoran data antar-toko (*cross-tenant leakage*) ditegakkan melalui
 - Relasi Queue–QueueSession–NFC Card dan Order–Queue–NFC Card wajib divalidasi agar seluruh resource berasal dari Store yang sama.
 - `audit_logs` dan `queue_status_histories` dibuat oleh mekanisme backend yang memvalidasi aksi/transition. Dashboard/client tidak boleh mengirim catatan audit atau history secara bebas.
 
+### 2.4 Merchant Recovery Token (F-05)
+- Endpoint request merchant hanya mencatat sinyal `pending`; tidak menerbitkan, mengembalikan, atau mengirim token. Token hanya diterbitkan Super Admin melalui endpoint admin issuance/reissue.
+- Token dibuat acak 256-bit, dikembalikan plaintext satu kali pada respons POST admin, dan disimpan hanya sebagai HMAC-SHA-256 digest dengan `TAPZY_RECOVERY_PEPPER`. Pepper kosong harus fail-closed.
+- TTL token default 15 menit dan dapat dikonfigurasi melalui `TAPZY_RECOVERY_TOKEN_TTL_MINUTES` (minimum 1 menit). Mengubah konfigurasi hanya memengaruhi token yang baru diterbitkan.
+- Maksimal satu token `approved` aktif per merchant, ditegakkan dalam transaksi dengan lock user dan request. Issuance/reissue baru menginvalidasi token aktif sebelumnya; token `used` tidak dapat diterbitkan ulang. Reissue/revoke harus atomik.
+- Endpoint completion bersifat publik, memakai pesan generik yang sama untuk token malformed, expired, pending, rejected, used, atau unknown, serta mewajibkan password kuat (minimal 12 karakter, huruf besar/kecil, dan angka).
+- Completion mengganti password, menandai token `used`, menaikkan `users.session_generation`, dan mencabut session database dalam satu transaksi. Audit kegagalan tidak boleh memuat token/digest.
+- Recovery diizinkan untuk merchant dengan toko inactive atau `expires_at` lewat, tetapi tidak boleh mengubah `stores.is_active`, `stores.expires_at`, atau subscription. User soft-deleted, non-merchant, atau merchant dengan toko soft-deleted ditolak.
+- Endpoint issuance/reissue/revoke dibatasi rate limiter admin + target merchant; completion dibatasi per IP dan digest token. Endpoint reset password Super Admin lama tetap tersedia sebagai fallback operasional.
+
 ---
 
 ## 3. Aturan Relasi Antrean, Sumber, dan Kartu NFC
