@@ -142,6 +142,9 @@ const navigation = [
     { name: 'admin-stores', label: 'Toko', icon: 'M3 21h18M5 21V7l7-4 7 4v14M9 9h.01M9 13h.01M9 17h.01M15 9h.01M15 13h.01M15 17h.01' },
     { name: 'admin-merchants', label: 'Merchant', icon: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 7a4 4 0 1 0 0 .01M22 11l-3 3-2-2' },
     { name: 'admin-nfc-cards', label: 'Kartu NFC', icon: 'M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7Zm0 3h16' },
+    { name: 'admin-subscriptions', label: 'Langganan', icon: 'M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6Zm0 4h16M8 15h3' },
+    { name: 'admin-subscription-payments', label: 'Pembayaran', icon: 'M6 3h12v18l-3-2-3 2-3-2-3 2V3Zm3 5h6M9 12h6M9 16h4' },
+    { name: 'admin-subscription-plans', label: 'Paket', icon: 'M3 7h18M5 7v13h14V7M8 7V4h8v3M9 12h6M9 16h4' },
     { name: 'admin-notifications', label: 'Peringatan', icon: 'M12 9v4m0 4h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z' },
 ];
 

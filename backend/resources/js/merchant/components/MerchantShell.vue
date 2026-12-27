@@ -10,6 +10,10 @@
                     {{ context.state.error }}
                     <button type="button" class="ml-1 font-bold underline" @click="context.refresh()">Coba lagi</button>
                 </p>
+                <div v-if="context.state.loaded && !context.canOperate.value" class="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-warning-200 bg-warning-50 p-3 text-sm text-warning-900">
+                    <span>Subscription toko tidak aktif. Operasional antrean dan pesanan diblokir.</span>
+                    <RouterLink to="/subscription" class="font-bold underline">Buka langganan</RouterLink>
+                </div>
                 <RouterView />
             </main>
             <BottomNav />
@@ -21,7 +25,7 @@
 
 <script setup>
 import { computed, inject, onMounted, onUnmounted, provide, ref, watch } from 'vue';
-import { RouterView, useRoute } from 'vue-router';
+import { RouterLink, RouterView, useRoute } from 'vue-router';
 import { getCurrentUser } from '../api';
 import { merchantRealtimeStatus } from '../realtimeStatus';
 import { useMerchantContext } from '../composables/useMerchantContext';

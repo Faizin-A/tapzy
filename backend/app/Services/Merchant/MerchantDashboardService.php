@@ -6,10 +6,13 @@ use App\Models\Order;
 use App\Models\Queue;
 use App\Models\QueueSession;
 use App\Models\Store;
+use App\Services\Subscription\SubscriptionService;
 use Illuminate\Support\Facades\DB;
 
 class MerchantDashboardService
 {
+    public function __construct(private readonly SubscriptionService $subscriptions) {}
+
     /** @return array<string, mixed> */
     public function summary(Store $store): array
     {
@@ -44,8 +47,19 @@ class MerchantDashboardService
             $orderCounts[$status] = (int) $count;
         }
 
+        $subscription = $this->subscriptions->currentSubscription($store);
+
         return [
             'store' => $store,
+            'subscription' => $subscription === null ? null : [
+                'id' => $subscription->id,
+                'status' => $subscription->status,
+                'plan' => $subscription->plan?->only(['id', 'code', 'name']),
+                'current_period_start' => $subscription->current_period_start?->toIso8601String(),
+                'current_period_end' => $subscription->current_period_end?->toIso8601String(),
+                'trial_ends_at' => $subscription->trial_ends_at?->toIso8601String(),
+            ],
+            'can_operate' => $this->subscriptions->canOperate($store),
             'queue_session' => $session === null ? null : [
                 'session_code' => $session->session_code,
                 'session_date' => $session->session_date?->toDateString(),

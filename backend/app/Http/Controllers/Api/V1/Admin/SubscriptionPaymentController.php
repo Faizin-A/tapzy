@@ -17,8 +17,21 @@ class SubscriptionPaymentController extends Controller
     public function index(Request $request)
     {
         $query = SubscriptionPayment::query()->with(['store', 'plan', 'submittedBy', 'verifiedBy'])->orderByDesc('id');
+
         if ($request->filled('status')) {
             $query->where('status', $request->string('status'));
+        }
+
+        if ($request->filled('store_id')) {
+            $query->where('store_id', (int) $request->input('store_id'));
+        }
+
+        if ($request->filled('search')) {
+            $search = (string) $request->input('search');
+            $query->where(function ($query) use ($search): void {
+                $query->where('invoice_number', 'like', '%'.$search.'%')
+                    ->orWhereHas('store', fn ($store) => $store->where('name', 'like', '%'.$search.'%'));
+            });
         }
 
         return $query->paginate((int) $request->input('per_page', 20));
@@ -26,7 +39,10 @@ class SubscriptionPaymentController extends Controller
 
     public function show(SubscriptionPayment $payment)
     {
-        return $payment->load(['store', 'plan', 'subscription', 'submittedBy', 'verifiedBy']);
+        return response()->json([
+            'success' => true,
+            'data' => $payment->load(['store', 'plan', 'subscription', 'submittedBy', 'verifiedBy']),
+        ]);
     }
 
     public function approve(Request $request, SubscriptionPayment $payment)

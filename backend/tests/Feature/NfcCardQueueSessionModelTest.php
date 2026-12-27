@@ -173,7 +173,7 @@ class NfcCardQueueSessionModelTest extends TestCase
         $store->is_active = true;
         $store->expires_at = now()->subMinute();
         $store->save();
-        $this->assertFalse($card->refresh()->isOperational());
+        $this->assertTrue($card->refresh()->isOperational());
 
         $store->expires_at = now()->addYear();
         $store->save();

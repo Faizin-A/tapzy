@@ -1,6 +1,6 @@
 <template>
     <nav class="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-canvas/95" aria-label="Navigasi merchant">
-        <div class="mx-auto grid max-w-7xl grid-cols-4 items-end px-4 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 sm:px-6">
+        <div class="mx-auto grid max-w-7xl grid-cols-5 items-end px-4 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 sm:px-6">
             <RouterLink
                 v-for="item in items"
                 :key="item.to"
@@ -35,6 +35,7 @@ const items = [
     { label: 'Reset', to: '/reset', icon: 'reset', match: ['/reset'] },
     { label: 'Tambah', to: '/queues/manual', icon: 'plus', center: true, match: ['/queues/manual'] },
     { label: 'Daftar', to: '/queues', icon: 'list', match: ['/queues'] },
+    { label: 'Langganan', to: '/subscription', icon: 'wallet', match: ['/subscription'] },
     { label: 'Akun', to: '/profile', icon: 'user', match: ['/profile', '/products', '/notifications'] },
 ];
 

@@ -313,13 +313,16 @@ class PublicStoreQueueStatusTest extends TestCase
         $this->getJson("/api/v1/public/stores/{$token}/queue-status")->assertNotFound();
     }
 
-    public function test_returns_404_when_store_is_expired(): void
+    public function test_returns_200_when_store_expires_at_has_passed_and_store_is_active(): void
     {
         $store = $this->createStore(expiresAt: now()->subHour());
         $token = $this->token();
         $this->insertCard($store->id, $token);
+        $this->createActiveSession($store->id);
 
-        $this->getJson("/api/v1/public/stores/{$token}/queue-status")->assertNotFound();
+        $this->getJson("/api/v1/public/stores/{$token}/queue-status")
+            ->assertOk()
+            ->assertJsonPath('data.is_session_active', true);
     }
 
     public function test_returns_404_when_store_is_soft_deleted(): void

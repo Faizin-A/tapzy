@@ -10,9 +10,9 @@
                         <h1 class="truncate text-[1.0625rem] font-medium leading-6 tracking-tight text-ink sm:text-xl">{{ storeName }}</h1>
                         <span
                             class="hidden shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium sm:inline-flex"
-                            :class="isOperational ? 'bg-success-50 text-success-700' : 'bg-stone-100 text-muted'"
+                            :class="operationLabel === 'Buka' ? 'bg-success-50 text-success-700' : operationLabel === 'Terkunci' ? 'bg-warning-50 text-warning-800' : 'bg-stone-100 text-muted'"
                         >
-                            {{ isOperational ? 'Buka' : 'Tutup' }}
+                            {{ operationLabel }}
                         </span>
                     </div>
                     <div class="mt-0.5 flex items-center gap-2 text-[0.6875rem] font-medium text-muted">
@@ -55,7 +55,11 @@ import { useMerchantContext } from '../composables/useMerchantContext';
 
 defineEmits(['open-session']);
 
-const { stats, storeName, hasActiveSession, isOperational } = useMerchantContext();
+const { stats, storeName, hasActiveSession, isOperational, canOperate } = useMerchantContext();
+const operationLabel = computed(() => {
+    if (!isOperational.value) return 'Tutup';
+    return canOperate.value ? 'Buka' : 'Terkunci';
+});
 const merchantRealtime = inject('merchantRealtime', null);
 const realtimeStatus = computed(() => merchantRealtime?.status?.value ?? 'disconnected');
 </script>

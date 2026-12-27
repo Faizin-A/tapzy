@@ -44,6 +44,7 @@ class NfcCardReadTest extends TestCase
 
             Schema::create('stores', function (Blueprint $table): void {
                 $table->id();
+                $table->string('store_code', 20)->unique('uq_stores_store_code');
                 $table->string('name', 150);
                 $table->string('slug', 150)->unique();
                 $table->boolean('is_active')->default(true);
@@ -55,14 +56,18 @@ class NfcCardReadTest extends TestCase
             Schema::create('users', function (Blueprint $table): void {
                 $table->id();
                 $table->string('name', 150);
+                $table->string('username', 50)->nullable();
                 $table->string('email')->unique();
                 $table->string('password');
                 $table->rememberToken();
                 $table->string('role');
+                $table->boolean('is_primary')->default(false);
+                $table->string('activation_status', 32)->default('active');
                 $table->unsignedBigInteger('store_id')->nullable();
                 $table->unsignedBigInteger('session_generation')->default(1);
                 $table->timestamps();
                 $table->softDeletes();
+                $table->unique(['store_id', 'username'], 'uq_users_store_username');
             });
 
             Schema::create('nfc_cards', function (Blueprint $table): void {
@@ -221,8 +226,11 @@ class NfcCardReadTest extends TestCase
 
     private function login(User $user): TestResponse
     {
+        $storeCode = DB::table('stores')->where('id', $user->store_id)->value('store_code');
+
         return $this->withSpaOrigin()->postJson('/api/v1/auth/login', [
-            'email' => $user->email,
+            'store_code' => $storeCode,
+            'username' => $user->username,
             'password' => 'correct-password',
         ]);
     }
@@ -238,6 +246,7 @@ class NfcCardReadTest extends TestCase
     private function createStore(): Store
     {
         return Store::create([
+            'store_code' => 'TAPZY-'.strtoupper(bin2hex(random_bytes(3))),
             'name' => 'Store '.bin2hex(random_bytes(4)),
             'slug' => 'store-'.bin2hex(random_bytes(6)),
             'is_active' => true,
@@ -249,10 +258,12 @@ class NfcCardReadTest extends TestCase
     {
         $user = new User([
             'name' => 'Merchant',
+            'username' => 'merchant_'.bin2hex(random_bytes(4)),
             'email' => 'merchant-'.bin2hex(random_bytes(6)).'@example.test',
             'password' => 'correct-password',
         ]);
         $user->role = 'merchant';
+        $user->activation_status = 'active';
         $user->store_id = $store->getKey();
         $user->save();
 

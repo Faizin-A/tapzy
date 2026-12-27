@@ -8,6 +8,7 @@ use App\Models\Product;
 use App\Models\Queue;
 use App\Models\QueueSession;
 use App\Models\Store;
+use App\Models\StoreSubscription;
 use App\Models\User;
 
 class AuditLogService
@@ -216,6 +217,26 @@ class AuditLogService
     }
 
     /** @param array<string, mixed> $oldValues @param array<string, mixed> $newValues */
+    public function recordSystem(
+        string $action,
+        Store $store,
+        array $oldValues = [],
+        array $newValues = [],
+        ?int $entityId = null,
+    ): AuditLog {
+        $log = new AuditLog;
+        $log->store_id = (int) $store->getKey();
+        $log->user_id = null;
+        $log->action = $action;
+        $log->entity_type = StoreSubscription::class;
+        $log->entity_id = $entityId ?? (int) $store->getKey();
+        $log->old_values = $oldValues === [] ? null : $this->sanitize($oldValues);
+        $log->new_values = $newValues === [] ? null : $this->sanitize($newValues);
+        $log->save();
+
+        return $log;
+    }
+
     public function recordPlatform(
         string $action,
         string $entityType,

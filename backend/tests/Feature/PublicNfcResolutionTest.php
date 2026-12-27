@@ -149,20 +149,28 @@ class PublicNfcResolutionTest extends TestCase
         $inactiveStore->is_active = false;
         $inactiveStore->save();
 
-        $expiredStore = $this->createStore();
-        $expiredToken = $this->token();
-        $this->insertCard($expiredStore, $expiredToken);
-        $expiredStore->expires_at = now()->subMinute();
-        $expiredStore->save();
-
         $deletedStore = $this->createStore();
         $deletedToken = $this->token();
         $this->insertCard($deletedStore, $deletedToken);
         $deletedStore->delete();
 
         $this->getJson('/api/v1/public/nfc/'.$inactiveToken)->assertNotFound();
-        $this->getJson('/api/v1/public/nfc/'.$expiredToken)->assertNotFound();
         $this->getJson('/api/v1/public/nfc/'.$deletedToken)->assertNotFound();
+    }
+
+    public function test_store_with_past_expires_at_still_resolves_nfc_when_active(): void
+    {
+        $expiredStore = $this->createStore();
+        $expiredToken = $this->token();
+        $cardId = $this->insertCard($expiredStore, $expiredToken);
+        $expiredStore->expires_at = now()->subMinute();
+        $expiredStore->save();
+
+        $this->getJson('/api/v1/public/nfc/'.$expiredToken)
+            ->assertOk()
+            ->assertJsonPath('data.store.slug', $expiredStore->slug);
+
+        $this->assertNotNull(DB::table('nfc_cards')->where('id', $cardId)->value('last_used_at'));
     }
 
     public function test_public_resolution_is_rate_limited_by_token_hash(): void

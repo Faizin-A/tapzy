@@ -1,3 +1,4 @@
+# Template paths; replace with the reviewed staging release/log locations.
 /var/www/tapzy/current/storage/logs/*.log {
     daily
     rotate 14

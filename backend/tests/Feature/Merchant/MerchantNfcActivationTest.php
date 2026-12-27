@@ -3,12 +3,14 @@
 namespace Tests\Feature\Merchant;
 
 use App\Models\NfcCard;
+use App\Models\StoreSubscription;
 use App\Models\User;
 use App\Services\Merchant\MerchantNfcActivationService;
 use App\Services\NfcCard\NfcCardManagementService;
 use App\Services\Store\StoreManagementService;
 use App\Services\Subscription\SubscriptionService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
@@ -49,11 +51,16 @@ class MerchantNfcActivationTest extends TestCase
             'nfc_card_id' => $issued['card']->id,
             'code_digest' => $issued['activation_code'],
         ]);
+        $storedCiphertext = DB::table('merchant_activation_codes')->where('nfc_card_id', $issued['card']->id)->value('code_ciphertext');
+        $this->assertNotEmpty($storedCiphertext);
+        $this->assertNotSame($issued['activation_code'], $storedCiphertext);
+        $this->assertSame(str_replace('-', '', $issued['activation_code']), Crypt::decryptString($storedCiphertext));
         $activationAudit = DB::table('audit_logs')
             ->where('action', 'merchant.activation_code_issued')
             ->first();
         $this->assertNotNull($activationAudit);
         $this->assertStringNotContainsString($issued['activation_code'], (string) $activationAudit->new_values);
+        $this->assertStringNotContainsString($storedCiphertext, (string) $activationAudit->new_values);
 
         $this->getJson('/api/v1/public/stores/'.$issued['public_token'])
             ->assertOk()
@@ -102,6 +109,8 @@ class MerchantNfcActivationTest extends TestCase
             'status' => 'trialing',
             'is_current' => 1,
         ]);
+        $trial = StoreSubscription::query()->where('store_id', $store->id)->firstOrFail();
+        $this->assertTrue($trial->current_period_end->between(now()->addDays(6), now()->addDays(8)));
         $merchantRequest = fn () => $this->withHeaders([
             'Origin' => 'http://localhost:3000',
             'Referer' => 'http://localhost:3000/',
@@ -342,6 +351,7 @@ class MerchantNfcActivationTest extends TestCase
             'nfc_card_id' => $issued['card']->id,
             'code_digest' => hash_hmac('sha256', str_replace('-', '', $replacement['activation_code']), 'test-merchant-activation-pepper-32-bytes-minimum'),
             'status' => 'used',
+            'code_ciphertext' => null,
         ]);
     }
 
@@ -357,6 +367,7 @@ class MerchantNfcActivationTest extends TestCase
             'label' => 'Kartu Admin Reissue',
             'type' => 'table',
         ], $admin);
+        $oldCiphertext = DB::table('merchant_activation_codes')->where('nfc_card_id', $issued['card']->id)->value('code_ciphertext');
 
         RateLimiter::clear('auth-login:'.$admin->email.':127.0.0.1');
         $headers = ['Origin' => 'http://localhost:3000', 'Referer' => 'http://localhost:3000/'];
@@ -369,11 +380,187 @@ class MerchantNfcActivationTest extends TestCase
         $response->assertOk()
             ->assertJsonStructure(['data' => ['activation_code', 'expires_at']])
             ->assertJsonMissingPath('data.code_digest');
-        $this->assertNotSame($issued['activation_code'], $response->json('data.activation_code'));
+        $newCode = $response->json('data.activation_code');
+        $oldDigest = hash_hmac('sha256', str_replace('-', '', $issued['activation_code']), 'test-merchant-activation-pepper-32-bytes-minimum');
+        $newDigest = hash_hmac('sha256', str_replace('-', '', $newCode), 'test-merchant-activation-pepper-32-bytes-minimum');
+        $this->assertNotSame($issued['activation_code'], $newCode);
         $this->assertDatabaseHas('merchant_activation_codes', [
             'nfc_card_id' => $issued['card']->id,
             'status' => 'revoked',
-            'code_digest' => hash_hmac('sha256', str_replace('-', '', $issued['activation_code']), 'test-merchant-activation-pepper-32-bytes-minimum'),
+            'code_digest' => $oldDigest,
+            'code_ciphertext' => null,
+        ]);
+        $this->assertDatabaseHas('merchant_activation_codes', [
+            'nfc_card_id' => $issued['card']->id,
+            'status' => 'active',
+            'code_digest' => $newDigest,
+        ]);
+        $newCiphertext = DB::table('merchant_activation_codes')
+            ->where('nfc_card_id', $issued['card']->id)
+            ->where('status', 'active')
+            ->value('code_ciphertext');
+        $this->assertNotEmpty($newCiphertext);
+        $this->assertSame(str_replace('-', '', $newCode), Crypt::decryptString($newCiphertext));
+
+        $activeCodes = DB::table('merchant_activation_codes')
+            ->where('merchant_user_id', $store->users()->where('is_primary', true)->value('id'))
+            ->where('status', 'active')
+            ->get();
+        $this->assertCount(1, $activeCodes);
+
+        $audit = DB::table('audit_logs')
+            ->where('store_id', $store->id)
+            ->where('action', 'merchant.activation_code_reissued')
+            ->where('entity_id', $issued['card']->id)
+            ->latest('id')
+            ->first();
+        $this->assertNotNull($audit);
+        $auditPayload = json_encode([$audit->old_values, $audit->new_values]);
+        $this->assertStringNotContainsString($issued['activation_code'], $auditPayload);
+        $this->assertStringNotContainsString($newCode, $auditPayload);
+        $this->assertStringNotContainsString($oldCiphertext, $auditPayload);
+        $this->assertStringNotContainsString($newCiphertext, $auditPayload);
+        $this->assertStringNotContainsString($oldDigest, $auditPayload);
+        $this->assertStringNotContainsString($newDigest, $auditPayload);
+
+        $storedCodes = json_encode(DB::table('merchant_activation_codes')->where('nfc_card_id', $issued['card']->id)->get());
+        $this->assertStringNotContainsString($issued['activation_code'], $storedCodes);
+        $this->assertStringNotContainsString($newCode, $storedCodes);
+
+        $this->withHeaders($headers)
+            ->getJson('/api/v1/admin/nfc-cards/'.$issued['card']->id)
+            ->assertOk()
+            ->assertJsonMissingPath('data.activation_code')
+            ->assertJsonMissingPath('data.code_digest');
+        $this->withHeaders($headers)
+            ->getJson('/api/v1/admin/nfc-cards/'.$issued['card']->id.'/activation-code')
+            ->assertOk()
+            ->assertJsonPath('data.activation_code', $newCode);
+    }
+
+    public function test_super_admin_can_reveal_the_same_code_repeatedly_and_audit_contains_metadata_only(): void
+    {
+        $admin = User::factory()->superAdmin()->create(['password' => Hash::make('correct-password')]);
+        $store = app(StoreManagementService::class)->create(['name' => 'Toko Reveal', 'expires_at' => now()->addYear()], $admin);
+        $issued = app(NfcCardManagementService::class)->create($store, [
+            'card_uid' => 'UID-ACT-REVEAL', 'label' => 'Kartu Reveal', 'type' => 'table',
+        ], $admin);
+        $headers = ['Origin' => 'http://localhost:3000', 'Referer' => 'http://localhost:3000/'];
+
+        $this->getJson('/api/v1/admin/nfc-cards/'.$issued['card']->id.'/activation-code')->assertUnauthorized();
+        RateLimiter::clear('auth-login:'.$admin->email.':127.0.0.1');
+        $this->withHeaders($headers)->postJson('/api/v1/auth/login', [
+            'email' => $admin->email,
+            'password' => 'correct-password',
+        ])->assertOk();
+
+        $this->withHeaders($headers)
+            ->getJson('/api/v1/admin/nfc-cards/'.$issued['card']->id.'/activation-code/status')
+            ->assertOk()
+            ->assertJsonPath('data.available', true)
+            ->assertJsonPath('data.requires_reissue', false);
+
+        $first = $this->withHeaders($headers)->getJson('/api/v1/admin/nfc-cards/'.$issued['card']->id.'/activation-code');
+        $first->assertOk()
+            ->assertHeader('Cache-Control', 'no-store, private')
+            ->assertJsonStructure(['data' => ['activation_code', 'expires_at']])
+            ->assertJsonMissingPath('data.code_digest')
+            ->assertJsonMissingPath('data.code_ciphertext');
+        $firstCode = $first->json('data.activation_code');
+        $this->assertSame($issued['activation_code'], $firstCode);
+
+        // A second HTTP request models returning after navigation/refresh; the server returns the same active code.
+        $this->withHeaders($headers)
+            ->getJson('/api/v1/admin/nfc-cards/'.$issued['card']->id.'/activation-code')
+            ->assertOk()
+            ->assertJsonPath('data.activation_code', $firstCode);
+
+        $stored = DB::table('merchant_activation_codes')->where('nfc_card_id', $issued['card']->id)->first();
+        $auditRows = DB::table('audit_logs')->where('action', 'activation_code_revealed')->get();
+        $this->assertCount(2, $auditRows);
+        foreach ($auditRows as $audit) {
+            $this->assertSame($admin->id, $audit->user_id);
+            $this->assertSame($store->id, $audit->store_id);
+            $this->assertSame((string) $issued['card']->id, (string) $audit->entity_id);
+            $this->assertSame(NfcCard::class, $audit->entity_type);
+            $this->assertNotNull($audit->created_at);
+            $payload = json_encode([$audit->old_values, $audit->new_values]);
+            $this->assertStringNotContainsString($firstCode, $payload);
+            $this->assertStringNotContainsString($stored->code_ciphertext, $payload);
+            $this->assertStringNotContainsString($stored->code_digest, $payload);
+        }
+    }
+
+    public function test_merchant_cannot_reveal_activation_code(): void
+    {
+        $admin = User::factory()->superAdmin()->create();
+        $store = app(StoreManagementService::class)->create(['name' => 'Toko Reveal Denied', 'expires_at' => now()->addYear()], $admin);
+        $issued = app(NfcCardManagementService::class)->create($store, [
+            'card_uid' => 'UID-ACT-REVEAL-DENIED', 'label' => 'Kartu Denied', 'type' => 'table',
+        ], $admin);
+        $merchant = User::factory()->merchant($store)->primary(false)->create(['password' => 'correct-password']);
+        $headers = ['Origin' => 'http://localhost:3000', 'Referer' => 'http://localhost:3000/'];
+
+        $this->withHeaders($headers)->postJson('/api/v1/auth/login', [
+            'store_code' => $store->store_code,
+            'username' => $merchant->username,
+            'password' => 'correct-password',
+        ])->assertOk();
+
+        $this->withHeaders($headers)
+            ->getJson('/api/v1/admin/nfc-cards/'.$issued['card']->id.'/activation-code')
+            ->assertForbidden();
+    }
+
+    public function test_legacy_code_without_ciphertext_requires_one_card_reissue(): void
+    {
+        $admin = User::factory()->superAdmin()->create(['password' => Hash::make('correct-password')]);
+        $store = app(StoreManagementService::class)->create(['name' => 'Toko Legacy', 'expires_at' => now()->addYear()], $admin);
+        $issued = app(NfcCardManagementService::class)->create($store, [
+            'card_uid' => 'UID-ACT-LEGACY', 'label' => 'Kartu Legacy', 'type' => 'table',
+        ], $admin);
+        DB::table('merchant_activation_codes')->where('nfc_card_id', $issued['card']->id)->update(['code_ciphertext' => null]);
+        $headers = ['Origin' => 'http://localhost:3000', 'Referer' => 'http://localhost:3000/'];
+        RateLimiter::clear('auth-login:'.$admin->email.':127.0.0.1');
+        $this->withHeaders($headers)->postJson('/api/v1/auth/login', [
+            'email' => $admin->email,
+            'password' => 'correct-password',
+        ])->assertOk();
+
+        $this->withHeaders($headers)
+            ->getJson('/api/v1/admin/nfc-cards/'.$issued['card']->id.'/activation-code/status')
+            ->assertOk()
+            ->assertJsonPath('data.available', false)
+            ->assertJsonPath('data.requires_reissue', true);
+        $this->withHeaders($headers)
+            ->getJson('/api/v1/admin/nfc-cards/'.$issued['card']->id.'/activation-code')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('activation_code');
+
+        $replacement = $this->withHeaders($headers)->postJson('/api/v1/admin/nfc-cards/'.$issued['card']->id.'/activation-code');
+        $replacement->assertOk();
+        $newCode = $replacement->json('data.activation_code');
+        $this->withHeaders($headers)
+            ->getJson('/api/v1/admin/nfc-cards/'.$issued['card']->id.'/activation-code')
+            ->assertOk()
+            ->assertJsonPath('data.activation_code', $newCode);
+    }
+
+    public function test_expired_activation_code_ciphertext_is_pruned(): void
+    {
+        $admin = User::factory()->superAdmin()->create();
+        $store = app(StoreManagementService::class)->create(['name' => 'Toko Expired Cipher', 'expires_at' => now()->addYear()], $admin);
+        $issued = app(NfcCardManagementService::class)->create($store, [
+            'card_uid' => 'UID-ACT-EXPIRED-CIPHER', 'label' => 'Kartu Expired Cipher', 'type' => 'table',
+        ], $admin);
+        DB::table('merchant_activation_codes')->where('nfc_card_id', $issued['card']->id)->update(['expires_at' => now()->subSecond()]);
+
+        $this->artisan('nfc:prune-expired-activation-code-ciphertexts')->assertSuccessful();
+
+        $this->assertDatabaseHas('merchant_activation_codes', [
+            'nfc_card_id' => $issued['card']->id,
+            'status' => 'active',
+            'code_ciphertext' => null,
         ]);
     }
 

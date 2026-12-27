@@ -8,5 +8,17 @@ Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
-Schedule::command('subscription:process-expirations')->dailyAt('00:15');
-Schedule::command('tts:prune-cache')->dailyAt('02:00')->withoutOverlapping();
+Schedule::command('subscription:process-expirations')
+    ->dailyAt('00:15')
+    ->withoutOverlapping()
+    ->onOneServer();
+
+Schedule::command('tts:prune-cache')
+    ->dailyAt('02:00')
+    ->withoutOverlapping()
+    ->onOneServer();
+
+Schedule::command('nfc:prune-expired-activation-code-ciphertexts')
+    ->everyMinute()
+    ->withoutOverlapping()
+    ->onOneServer();

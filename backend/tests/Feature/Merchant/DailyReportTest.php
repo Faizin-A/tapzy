@@ -5,6 +5,7 @@ namespace Tests\Feature\Merchant;
 use App\Models\Store;
 use App\Models\User;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Tests\Support\InteractsWithPrefixedMySqlDatabase;
@@ -14,14 +15,16 @@ class DailyReportTest extends TestCase
 {
     use InteractsWithPrefixedMySqlDatabase;
 
-    private const TABLES = ['order_items', 'orders', 'queues', 'queue_sessions', 'users', 'stores'];
+    private const TABLES = ['order_items', 'orders', 'queues', 'queue_sessions', 'store_subscriptions', 'users', 'stores'];
 
     protected function setUp(): void
     {
         parent::setUp();
         config(['app.key' => 'base64:YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWE=', 'session.driver' => 'array']);
         $this->setUpPrefixedMySqlDatabase('daily_report');
-        foreach (self::TABLES as $table) Schema::dropIfExists($table);
+        foreach (self::TABLES as $table) {
+            Schema::dropIfExists($table);
+        }
 
         Schema::create('stores', function (Blueprint $table): void {
             $table->id();
@@ -38,6 +41,25 @@ class DailyReportTest extends TestCase
             $table->dateTime('expires_at');
             $table->timestamps();
             $table->softDeletes();
+        });
+
+        Schema::create('store_subscriptions', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('store_id');
+            $table->unsignedBigInteger('plan_id')->nullable();
+            $table->string('status')->default('active');
+            $table->boolean('is_current')->nullable();
+            $table->timestamp('trial_ends_at')->nullable();
+            $table->timestamp('current_period_start')->nullable();
+            $table->timestamp('current_period_end')->nullable();
+            $table->timestamp('cancelled_at')->nullable();
+            $table->timestamp('suspended_at')->nullable();
+            $table->string('suspended_reason')->nullable();
+            $table->unsignedBigInteger('granted_by_user_id')->nullable();
+            $table->timestamps();
+            $table->unique(['store_id', 'is_current'], 'uq_sub_current');
+            $table->index(['store_id', 'status'], 'idx_sub_status');
+            $table->foreign('store_id', 'fk_dr_sub_store')->references('id')->on('stores')->restrictOnDelete();
         });
 
         Schema::create('users', function (Blueprint $table): void {
@@ -214,7 +236,7 @@ class DailyReportTest extends TestCase
 
     private function merchantRequest(User $merchant): static
     {
-        \Illuminate\Support\Facades\Auth::forgetGuards();
+        Auth::forgetGuards();
 
         return $this->withHeaders(['Origin' => 'http://localhost:3000', 'Referer' => 'http://localhost:3000/'])
             ->withSession(['auth_session_generation' => 1])
@@ -241,13 +263,26 @@ class DailyReportTest extends TestCase
 
     private function storeFixture(string $suffix): Store
     {
-        return Store::create([
+        $store = Store::create([
             'name' => 'Store '.$suffix,
             'slug' => 'store-'.$suffix.'-'.bin2hex(random_bytes(3)),
             'ordering_mode' => 'queue_and_order',
             'is_active' => true,
             'expires_at' => now()->addYear(),
         ]);
+
+        DB::table('store_subscriptions')->insert([
+            'store_id' => $store->id,
+            'plan_id' => null,
+            'status' => 'active',
+            'is_current' => true,
+            'current_period_start' => now()->subDay(),
+            'current_period_end' => now()->addYear(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        return $store;
     }
 
     private function queueSession(int $storeId, string $code, string $date): int

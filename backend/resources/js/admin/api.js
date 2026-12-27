@@ -80,6 +80,15 @@ export async function reissueNfcActivationCode(id) {
     await csrf();
     return (await api.post(`/admin/nfc-cards/${id}/activation-code`)).data.data;
 }
+export async function getNfcActivationCodeStatus(id) {
+    return (await api.get(`/admin/nfc-cards/${id}/activation-code/status`, { cache: 'no-store' })).data.data;
+}
+export async function revealNfcActivationCode(id) {
+    return (await api.get(`/admin/nfc-cards/${id}/activation-code`, {
+        cache: 'no-store',
+        headers: { 'Cache-Control': 'no-store' },
+    })).data.data;
+}
 export async function getNfcCardQr(id) { return (await api.get(`/admin/nfc-cards/${id}/qr`)).data.data; }
 export async function archiveNfcCard(id) { await csrf(); return api.delete(`/admin/nfc-cards/${id}`); }
 export async function permanentlyDeleteNfcCard(id) { await csrf(); return api.delete(`/admin/nfc-cards/${id}/force`); }
@@ -109,19 +118,20 @@ export function errorMessage(error) {
 export default api;
 
 export async function listSubscriptionPlans() { return (await api.get('/admin/subscription-plans')).data; }
-export async function createSubscriptionPlan(payload) { return (await api.post('/admin/subscription-plans', payload)).data.data; }
-export async function updateSubscriptionPlan(id, payload) { return (await api.patch(`/admin/subscription-plans/${id}`, payload)).data.data; }
-export async function deleteSubscriptionPlan(id) { return api.delete(`/admin/subscription-plans/${id}`); }
+export async function createSubscriptionPlan(payload) { await csrf(); return (await api.post('/admin/subscription-plans', payload)).data.data; }
+export async function updateSubscriptionPlan(id, payload) { await csrf(); return (await api.patch(`/admin/subscription-plans/${id}`, payload)).data.data; }
+export async function deleteSubscriptionPlan(id) { await csrf(); return api.delete(`/admin/subscription-plans/${id}`); }
 export async function listSubscriptions(params = {}) { return (await api.get('/admin/subscriptions', { params })).data; }
 export async function getSubscription(id) { return (await api.get(`/admin/subscriptions/${id}`)).data.data; }
 export async function startTrial(storeId) { await csrf(); return (await api.post(`/admin/stores/${storeId}/trial`)).data.data; }
-export async function extendSubscription(id, payload) { return (await api.patch(`/admin/subscriptions/${id}/extend`, payload)).data.data; }
-export async function suspendSubscription(id, payload) { return (await api.patch(`/admin/subscriptions/${id}/suspend`, payload)).data.data; }
-export async function reactivateSubscription(id) { return (await api.patch(`/admin/subscriptions/${id}/reactivate`)).data.data; }
+export async function activateSubscription(storeId, payload) { await csrf(); return (await api.post(`/admin/stores/${storeId}/subscription/activate`, payload)).data.data; }
+export async function extendSubscription(id, payload) { await csrf(); return (await api.patch(`/admin/subscriptions/${id}/extend`, payload)).data.data; }
+export async function suspendSubscription(id, payload) { await csrf(); return (await api.patch(`/admin/subscriptions/${id}/suspend`, payload)).data.data; }
+export async function reactivateSubscription(id) { await csrf(); return (await api.patch(`/admin/subscriptions/${id}/reactivate`)).data.data; }
 export async function listSubscriptionPayments(params = {}) { return (await api.get('/admin/subscription-payments', { params })).data; }
 export async function getSubscriptionPayment(id) { return (await api.get(`/admin/subscription-payments/${id}`)).data.data; }
-export async function approveSubscriptionPayment(id) { return (await api.post(`/admin/subscription-payments/${id}/approve`)).data.data; }
-export async function rejectSubscriptionPayment(id, payload) { return (await api.post(`/admin/subscription-payments/${id}/reject`, payload)).data.data; }
+export async function approveSubscriptionPayment(id) { await csrf(); return (await api.post(`/admin/subscription-payments/${id}/approve`)).data.data; }
+export async function rejectSubscriptionPayment(id, payload) { await csrf(); return (await api.post(`/admin/subscription-payments/${id}/reject`, payload)).data.data; }
 
 export async function listNfcInventory(params = {}) { return (await api.get('/admin/nfc-inventory', { params })).data; }
 export async function importNfcInventory(items) { await csrf(); return (await api.post('/admin/nfc-inventory/import', { items })).data; }

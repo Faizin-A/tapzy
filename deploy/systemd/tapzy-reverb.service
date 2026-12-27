@@ -1,6 +1,7 @@
 [Unit]
+# Optional template only: install/enable after selecting Reverb and replacing host paths/account.
 Description=TAPZY Reverb WebSocket Server
-After=network.target
+After=network-online.target
 
 [Service]
 User=www-data

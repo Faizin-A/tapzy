@@ -40,6 +40,9 @@
                             <span v-if="!item.is_read" class="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-brand-600" aria-label="Belum dibaca" />
                         </div>
                         <p class="mt-1 text-sm leading-6 text-stone-600">{{ item.body }}</p>
+                        <RouterLink v-if="item.type?.startsWith('subscription')" to="/subscription" class="mt-2 inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1.5 text-[0.6875rem] font-bold text-brand-700 ring-1 ring-brand-200">
+                            <AppIcon name="wallet" size="xs" /> Buka langganan
+                        </RouterLink>
                         <div class="mt-2 flex flex-wrap items-center justify-between gap-2">
                             <p class="text-[0.6875rem] text-muted">{{ item.store_name }} · {{ format(item.sent_at) }}</p>
                             <button v-if="!item.is_read" type="button" class="rounded-lg bg-white px-2.5 py-1.5 text-[0.6875rem] font-bold text-info-700 ring-1 ring-info-200 disabled:opacity-55" :disabled="busyId === item.id" @click="markRead(item)">

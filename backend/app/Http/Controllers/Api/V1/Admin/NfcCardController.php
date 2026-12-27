@@ -96,6 +96,31 @@ class NfcCardController extends Controller
         ]);
     }
 
+    public function revealActivationCode(Request $request, NfcCard $nfcCard): JsonResponse
+    {
+        Gate::forUser($this->actor($request))->authorize('view', $nfcCard);
+        $result = $this->nfcCardManagementService->revealActivationCode(
+            $nfcCard,
+            $this->actor($request),
+            $request->ip(),
+            $request->userAgent(),
+        );
+
+        return response()->json(['success' => true, 'data' => $result])
+            ->header('Cache-Control', 'no-store, private')
+            ->header('Pragma', 'no-cache');
+    }
+
+    public function activationCodeStatus(Request $request, NfcCard $nfcCard): JsonResponse
+    {
+        Gate::forUser($this->actor($request))->authorize('view', $nfcCard);
+
+        return response()->json([
+            'success' => true,
+            'data' => $this->nfcCardManagementService->activationCodeStatus($nfcCard),
+        ])->header('Cache-Control', 'no-store, private');
+    }
+
     public function show(Request $request, NfcCard $nfcCard): NfcCardResource
     {
         Gate::forUser($this->actor($request))->authorize('view', $nfcCard);

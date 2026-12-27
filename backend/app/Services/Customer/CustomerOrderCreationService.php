@@ -8,6 +8,7 @@ use App\Exceptions\ProductNotAvailableException;
 use App\Exceptions\QueueNotOrderableException;
 use App\Exceptions\QueueSessionInactiveException;
 use App\Exceptions\StoreNotOperationalException;
+use App\Exceptions\SubscriptionExpiredException;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Product;
@@ -15,6 +16,7 @@ use App\Models\Queue;
 use App\Models\QueueSession;
 use App\Models\Scopes\TenantScope;
 use App\Models\Store;
+use App\Services\Subscription\SubscriptionService;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -23,6 +25,8 @@ use Illuminate\Support\Str;
 class CustomerOrderCreationService
 {
     private const ORDERABLE_QUEUE_STATUSES = ['waiting', 'called', 'in_service'];
+
+    public function __construct(private readonly SubscriptionService $subscriptions) {}
 
     /**
      * Create a customer order for the queue identified by the plaintext access
@@ -59,6 +63,10 @@ class CustomerOrderCreationService
 
                 if (! $store->isOperational()) {
                     throw new StoreNotOperationalException;
+                }
+
+                if (! $this->subscriptions->canOperate($store)) {
+                    throw new SubscriptionExpiredException;
                 }
 
                 if ($store->ordering_mode === 'queue_only') {

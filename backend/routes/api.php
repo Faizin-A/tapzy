@@ -107,6 +107,9 @@ Route::prefix('v1')->group(function () {
             Route::get('/nfc-cards/{nfcCard}', [NfcCardController::class, 'show'])->whereNumber('nfcCard');
             Route::get('/nfc-cards/{nfcCard}/url', [NfcCardController::class, 'showUrl'])->whereNumber('nfcCard');
             Route::post('/nfc-cards/{nfcCard}/activation-code', [NfcCardController::class, 'reissueActivationCode'])->whereNumber('nfcCard');
+            Route::get('/nfc-cards/{nfcCard}/activation-code/status', [NfcCardController::class, 'activationCodeStatus'])->whereNumber('nfcCard');
+            Route::get('/nfc-cards/{nfcCard}/activation-code', [NfcCardController::class, 'revealActivationCode'])
+                ->whereNumber('nfcCard')->middleware('throttle:nfc-activation-code-reveal');
             Route::get('/nfc-cards/{nfcCard}/qr', [NfcCardController::class, 'qr'])->whereNumber('nfcCard');
             Route::patch('/nfc-cards/{nfcCard}', [NfcCardController::class, 'update'])->whereNumber('nfcCard');
             Route::patch('/nfc-cards/{nfcCard}/status', [NfcCardController::class, 'updateStatus'])->whereNumber('nfcCard');
@@ -128,6 +131,7 @@ Route::prefix('v1')->group(function () {
             Route::get('/subscriptions', [AdminSubscriptionController::class, 'index']);
             Route::get('/subscriptions/{subscription}', [AdminSubscriptionController::class, 'show'])->whereNumber('subscription');
             Route::post('/stores/{store}/trial', [AdminSubscriptionController::class, 'startTrial'])->whereNumber('store');
+            Route::post('/stores/{store}/subscription/activate', [AdminSubscriptionController::class, 'activate'])->whereNumber('store');
             Route::patch('/subscriptions/{subscription}/extend', [AdminSubscriptionController::class, 'extend'])->whereNumber('subscription');
             Route::patch('/subscriptions/{subscription}/suspend', [AdminSubscriptionController::class, 'suspend'])->whereNumber('subscription');
             Route::patch('/subscriptions/{subscription}/reactivate', [AdminSubscriptionController::class, 'reactivate'])->whereNumber('subscription');
@@ -198,8 +202,8 @@ Route::prefix('v1')->group(function () {
             Route::get('/subscription/plans', [MerchantSubscriptionController::class, 'plans']);
             Route::post('/subscription/payments', [MerchantSubscriptionController::class, 'createPayment']);
             Route::post('/subscription/payments/{payment}/proof', [MerchantSubscriptionController::class, 'uploadProof'])->whereNumber('payment');
+            Route::post('/subscription/payments/{payment}/cancel', [MerchantSubscriptionController::class, 'cancelPayment'])->whereNumber('payment');
             Route::get('/subscription/payments', [MerchantSubscriptionController::class, 'payments']);
-            Route::post('/subscription/trial', [MerchantSubscriptionController::class, 'startTrial']);
             Route::get('/nfc-cards', [MerchantNfcCardController::class, 'index']);
             Route::get('/nfc-cards/{nfcCard}', [MerchantNfcCardController::class, 'show'])->whereNumber('nfcCard');
             Route::get('/nfc-cards/{nfcCard}/qr', [MerchantNfcCardController::class, 'qr'])->whereNumber('nfcCard');

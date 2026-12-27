@@ -6,10 +6,14 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Merchant\Subscription\CreatePaymentRequest;
 use App\Http\Requests\Merchant\Subscription\UploadProofRequest;
 use App\Models\Store;
+use App\Models\StoreSubscription;
 use App\Models\SubscriptionPayment;
 use App\Models\SubscriptionPlan;
 use App\Services\Subscription\SubscriptionService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
+use Throwable;
 
 class SubscriptionController extends Controller
 {
@@ -27,11 +31,31 @@ class SubscriptionController extends Controller
     {
         $store = $this->store($request);
 
+        $subscription = $this->service->currentSubscription($store);
+        $pending = SubscriptionPayment::query()
+            ->where('store_id', $store->id)
+            ->whereIn('status', ['pending', 'submitted'])
+            ->with('plan')
+            ->first();
+        $history = StoreSubscription::query()
+            ->where('store_id', $store->id)
+            ->with('plan')
+            ->orderByDesc('id')
+            ->limit(20)
+            ->get();
+
         return response()->json([
             'success' => true,
             'data' => [
-                'store' => $store->only(['id', 'name', 'is_active', 'expires_at']),
-                'subscription' => $this->service->currentSubscription($store),
+                'store' => [
+                    'id' => $store->id,
+                    'name' => $store->name,
+                    'is_active' => $store->is_active,
+                    'expires_at' => $store->expires_at?->toIso8601String(),
+                ],
+                'subscription' => $subscription,
+                'subscription_history' => $history,
+                'pending_payment' => $pending,
                 'can_operate' => $this->service->canOperate($store),
             ],
         ]);
@@ -56,10 +80,30 @@ class SubscriptionController extends Controller
     {
         $store = $this->store($request);
         abort_unless((int) $payment->store_id === (int) $store->id, 403);
+
+        if (! in_array($payment->status, ['pending', 'submitted'], true)) {
+            throw ValidationException::withMessages(['payment' => 'Payment sudah diproses dan bukti tidak dapat diubah.']);
+        }
+
         $actor = $request->user();
         $file = $request->file('proof');
-        $path = $file->store('subscription-proofs/'.$store->id, 'local');
-        $updated = $this->service->submitProof($payment, 'local', $path, $actor, $request->ip(), $request->userAgent());
+        $disk = 'local';
+        $path = $file->store('subscription-proofs/'.$store->id, $disk);
+
+        if (! is_string($path) || $path === '') {
+            throw new \RuntimeException('Gagal menyimpan file bukti pembayaran.');
+        }
+
+        try {
+            $updated = $this->service->submitProof($payment, $disk, $path, $actor, $request->ip(), $request->userAgent());
+        } catch (Throwable $exception) {
+            try {
+                Storage::disk($disk)->delete($path);
+            } catch (Throwable) {
+            }
+
+            throw $exception;
+        }
 
         return response()->json(['success' => true, 'data' => $updated]);
     }
@@ -71,12 +115,13 @@ class SubscriptionController extends Controller
         return SubscriptionPayment::query()->where('store_id', $store->id)->with('plan')->orderByDesc('id')->paginate((int) $request->input('per_page', 20));
     }
 
-    public function startTrial(Request $request)
+    public function cancelPayment(Request $request, SubscriptionPayment $payment)
     {
         $store = $this->store($request);
-        $actor = $request->user();
-        $subscription = $this->service->startTrial($store, $actor, $request->ip(), $request->userAgent());
+        abort_unless((int) $payment->store_id === (int) $store->id, 403);
 
-        return response()->json(['success' => true, 'data' => $subscription]);
+        $cancelled = $this->service->cancelPayment($payment, $request->user(), $request->ip(), $request->userAgent());
+
+        return response()->json(['success' => true, 'data' => $cancelled]);
     }
 }

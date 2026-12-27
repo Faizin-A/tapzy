@@ -14,6 +14,8 @@ class PublicQueueTrackingTest extends TestCase
     use InteractsWithPrefixedMySqlDatabase;
 
     private const ISOLATED_TABLES = [
+        'order_items',
+        'orders',
         'queues',
         'queue_sessions',
         'nfc_cards',
@@ -97,6 +99,39 @@ class PublicQueueTrackingTest extends TestCase
                 $table->timestamps();
                 $table->unique(['queue_session_id', 'queue_number'], 'uq_session_queue_num');
                 $table->unique('access_token_hash', 'uq_queue_access_token_hash');
+            });
+
+            Schema::create('orders', function (Blueprint $table): void {
+                $table->id();
+                $table->string('order_code', 50)->unique();
+                $table->foreignId('store_id')->constrained()->restrictOnDelete()->cascadeOnUpdate();
+                $table->foreignId('queue_id')->nullable()->constrained('queues')->restrictOnDelete()->cascadeOnUpdate();
+                $table->foreignId('nfc_card_id')->nullable()->constrained('nfc_cards')->nullOnDelete()->cascadeOnUpdate();
+                $table->string('customer_name', 100)->nullable();
+                $table->unsignedInteger('total_items')->default(0);
+                $table->decimal('subtotal', 12, 2)->default(0.00);
+                $table->decimal('tax_amount', 12, 2)->default(0.00);
+                $table->decimal('discount_amount', 12, 2)->default(0.00);
+                $table->decimal('total_price', 12, 2)->default(0.00);
+                $table->enum('status', ['pending', 'confirmed', 'preparing', 'ready', 'completed', 'cancelled'])->default('pending');
+                $table->enum('payment_status', ['unpaid', 'paid'])->default('unpaid');
+                $table->timestamp('paid_at')->nullable();
+                $table->timestamp('completed_at')->nullable();
+                $table->text('notes')->nullable();
+                $table->timestamps();
+                $table->softDeletes();
+            });
+
+            Schema::create('order_items', function (Blueprint $table): void {
+                $table->id();
+                $table->foreignId('order_id')->constrained('orders')->restrictOnDelete()->cascadeOnUpdate();
+                $table->unsignedBigInteger('product_id')->nullable();
+                $table->string('product_name_snapshot', 150);
+                $table->decimal('unit_price_snapshot', 12, 2)->default(0.00);
+                $table->unsignedInteger('quantity')->default(1);
+                $table->decimal('subtotal', 12, 2)->default(0.00);
+                $table->string('notes', 255)->nullable();
+                $table->timestamps();
             });
         } catch (Throwable $exception) {
             $this->tearDownPrefixedMySqlDatabase(self::ISOLATED_TABLES);
@@ -182,26 +217,6 @@ class PublicQueueTrackingTest extends TestCase
         $this->insertQueue($store->id, $session->id, 1, 'waiting', customerName: 'Nama Pelanggan Lain');
         $this->insertQueue($store->id, $session->id, 2, 'waiting', token: $customerToken, customerName: 'Nama Pemilik Token');
         $this->insertQueue($store->id, $session->id, 3, 'waiting', customerName: 'Nama Lain Lagi');
-
-        $this->getJson("/api/v1/public/queues/{$customerToken}")
-            ->assertOk()
-            ->assertJsonPath('data.queue_number', 2)
-            ->assertJsonPath('data.queue_list.0.formatted_number', 'A-001')
-            ->assertJsonPath('data.queue_list.0.customer_name', null)
-            ->assertJsonPath('data.queue_list.1.customer_name', 'Nama Pemilik Token')
-            ->assertJsonPath('data.queue_list.2.customer_name', null)
-            ->assertJsonMissing(['customer_name' => 'Nama Pelanggan Lain'])
-            ->assertJsonMissing(['customer_name' => 'Nama Lain Lagi']);
-    }
-
-    public function test_public_queue_list_does_not_disclose_other_customers_names(): void
-    {
-        $store = $this->createStore();
-        $session = $this->createSession($store->id, lastQueueNumber: 3);
-        $customerToken = $this->token();
-        $this->insertQueue($store->id, $session->id, 1, 'waiting', customerName: 'Nama Pelanggan Lain', token: $this->token());
-        $this->insertQueue($store->id, $session->id, 2, 'waiting', customerName: 'Nama Pemilik Token', token: $customerToken);
-        $this->insertQueue($store->id, $session->id, 3, 'waiting', customerName: 'Nama Lain Lagi', token: $this->token());
 
         $this->getJson("/api/v1/public/queues/{$customerToken}")
             ->assertOk()

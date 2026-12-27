@@ -56,6 +56,10 @@ class AppServiceProvider extends ServiceProvider
             ];
         });
 
+        RateLimiter::for('nfc-activation-code-reveal', function (Request $request): array {
+            return [Limit::perMinute(10)->by('nfc-activation-code-reveal:'.($request->user()?->id ?? $request->ip()))];
+        });
+
         RateLimiter::for('merchant-recovery-request', function (Request $request): array {
             return [Limit::perHour(3)->by('merchant-recovery-request:'.($request->user()?->id ?? $request->ip()))];
         });

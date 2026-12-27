@@ -433,13 +433,16 @@ class PublicProductCatalogTest extends TestCase
         $this->getJson("/api/v1/public/stores/{$token}/products")->assertNotFound();
     }
 
-    public function test_returns_404_when_store_is_expired(): void
+    public function test_returns_200_when_store_expires_at_has_passed_and_store_is_active(): void
     {
         $store = $this->createStore(expiresAt: now()->subHour());
         $token = $this->token();
         $this->insertCard($store->id, $token);
+        $this->insertProduct($store->id, 'Kopi Susu', 'Espresso Based', 22000);
 
-        $this->getJson("/api/v1/public/stores/{$token}/products")->assertNotFound();
+        $this->getJson("/api/v1/public/stores/{$token}/products")
+            ->assertOk()
+            ->assertJsonPath('data.products.0.name', 'Kopi Susu');
     }
 
     public function test_returns_404_when_store_is_soft_deleted(): void

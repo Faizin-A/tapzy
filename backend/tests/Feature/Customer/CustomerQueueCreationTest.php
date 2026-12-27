@@ -6,8 +6,8 @@ use App\Events\QueueChanged;
 use App\Models\Queue;
 use App\Models\QueueStatusHistory;
 use App\Models\Scopes\TenantScope;
-use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\QueryException;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
@@ -22,6 +22,7 @@ class CustomerQueueCreationTest extends TestCase
     use InteractsWithPrefixedMySqlDatabase;
 
     private const ISOLATED_TABLES = [
+        'store_subscriptions',
         'queue_status_histories',
         'queues',
         'queue_sessions',
@@ -57,6 +58,25 @@ class CustomerQueueCreationTest extends TestCase
                 $table->dateTime('expires_at');
                 $table->timestamps();
                 $table->softDeletes();
+            });
+
+            Schema::create('store_subscriptions', function (Blueprint $table): void {
+                $table->id();
+                $table->unsignedBigInteger('store_id');
+                $table->unsignedBigInteger('plan_id')->nullable();
+                $table->string('status')->default('active');
+                $table->boolean('is_current')->nullable();
+                $table->timestamp('trial_ends_at')->nullable();
+                $table->timestamp('current_period_start')->nullable();
+                $table->timestamp('current_period_end')->nullable();
+                $table->timestamp('cancelled_at')->nullable();
+                $table->timestamp('suspended_at')->nullable();
+                $table->string('suspended_reason')->nullable();
+                $table->unsignedBigInteger('granted_by_user_id')->nullable();
+                $table->timestamps();
+                $table->unique(['store_id', 'is_current']);
+                $table->index(['store_id', 'status']);
+                $table->foreign('store_id', 'fk_cqc_sub_store')->references('id')->on('stores')->restrictOnDelete();
             });
 
             Schema::create('users', function (Blueprint $table): void {
@@ -553,21 +573,47 @@ class CustomerQueueCreationTest extends TestCase
         $response->assertStatus(404);
     }
 
-    public function test_fails_when_store_is_expired_returns_404(): void
+    public function test_allows_queue_creation_when_store_expires_at_has_passed_and_blocks_inactive_store_or_expired_subscription(): void
     {
-        $plainToken = Str::random(40);
-        $fixture = $this->seedStoreWithActiveSessionAndCard($plainToken);
-
-        DB::table('stores')->where('id', $fixture->storeId)->update([
+        $pastExpiryToken = Str::random(40);
+        $pastExpiryFixture = $this->seedStoreWithActiveSessionAndCard($pastExpiryToken);
+        DB::table('stores')->where('id', $pastExpiryFixture->storeId)->update([
             'expires_at' => now()->subDay()->format('Y-m-d H:i:s'),
         ]);
 
-        $response = $this->withHeaders([
+        $this->withHeaders([
             'Idempotency-Key' => (string) Str::uuid(),
             'Accept' => 'application/json',
-        ])->postJson("/api/v1/public/stores/{$plainToken}/queues", []);
+        ])->postJson("/api/v1/public/stores/{$pastExpiryToken}/queues", [])
+            ->assertCreated();
 
-        $response->assertStatus(404);
+        $inactiveToken = Str::random(40);
+        $inactiveFixture = $this->seedStoreWithActiveSessionAndCard($inactiveToken);
+        DB::table('stores')->where('id', $inactiveFixture->storeId)->update([
+            'is_active' => false,
+        ]);
+
+        $this->withHeaders([
+            'Idempotency-Key' => (string) Str::uuid(),
+            'Accept' => 'application/json',
+        ])->postJson("/api/v1/public/stores/{$inactiveToken}/queues", [])
+            ->assertNotFound();
+
+        $expiredSubToken = Str::random(40);
+        $expiredSubFixture = $this->seedStoreWithActiveSessionAndCard($expiredSubToken);
+        DB::table('store_subscriptions')
+            ->where('store_id', $expiredSubFixture->storeId)
+            ->update([
+                'status' => 'expired',
+                'current_period_end' => now()->subDay(),
+            ]);
+
+        $this->withHeaders([
+            'Idempotency-Key' => (string) Str::uuid(),
+            'Accept' => 'application/json',
+        ])->postJson("/api/v1/public/stores/{$expiredSubToken}/queues", [])
+            ->assertStatus(403)
+            ->assertJsonPath('error_code', 'SUBSCRIPTION_EXPIRED');
     }
 
     public function test_phone_number_validation_rules(): void
@@ -758,6 +804,17 @@ class CustomerQueueCreationTest extends TestCase
             'last_queue_number' => 0,
             'status' => 'active',
             'opened_at' => now(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        DB::table('store_subscriptions')->insert([
+            'store_id' => $storeId,
+            'plan_id' => null,
+            'status' => 'active',
+            'is_current' => true,
+            'current_period_start' => now()->subDay(),
+            'current_period_end' => now()->addYear(),
             'created_at' => now(),
             'updated_at' => now(),
         ]);

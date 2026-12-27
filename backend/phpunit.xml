@@ -16,6 +16,7 @@
             <exclude>tests/Feature/Admin/StoreLifecycleTest.php</exclude>
             <exclude>tests/Feature/Admin/StoreManagementTest.php</exclude>
             <exclude>tests/Feature/AuthenticationAndTenantTest.php</exclude>
+            <exclude>tests/Feature/Customer/CustomerQueueLifecycleSqliteTest.php</exclude>
             <exclude>tests/Feature/OrderItemModelTest.php</exclude>
             <exclude>tests/Feature/OrderModelTest.php</exclude>
             <exclude>tests/Feature/ProductModelTest.php</exclude>

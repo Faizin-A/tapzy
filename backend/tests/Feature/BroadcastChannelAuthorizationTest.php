@@ -117,7 +117,7 @@ class BroadcastChannelAuthorizationTest extends TestCase
             ->assertForbidden();
     }
 
-    public function test_inactive_or_expired_store_cannot_authorize_queue_channel(): void
+    public function test_inactive_store_cannot_authorize_queue_channel_while_past_store_expires_at_remains_allowed(): void
     {
         [$inactiveStore, $inactiveMerchant] = $this->merchantFixture('inactive-channel');
         $inactiveStore->update(['is_active' => false]);
@@ -137,7 +137,8 @@ class BroadcastChannelAuthorizationTest extends TestCase
                 'socket_id' => '1234.5678',
                 'channel_name' => 'private-stores.'.$expiredStore->id.'.queues',
             ])
-            ->assertForbidden();
+            ->assertOk()
+            ->assertJsonStructure(['auth']);
     }
 
     public function test_soft_deleted_merchant_cannot_authorize_queue_channel(): void

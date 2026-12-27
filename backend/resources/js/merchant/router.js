@@ -11,6 +11,7 @@ import ManualQueueView from './views/ManualQueueView.vue';
 import LoginView from './views/LoginView.vue';
 import NotificationsView from './views/NotificationsView.vue';
 import ResetView from './views/ResetView.vue';
+import SubscriptionView from './views/SubscriptionView.vue';
 import { getCurrentUser } from './api';
 
 const router = createRouter({
@@ -27,6 +28,7 @@ const router = createRouter({
         { path: '/profile/store', name: 'merchant-profile-store', component: ProfileStoreView },
         { path: '/profile/password', name: 'merchant-profile-password', component: ProfilePasswordView },
         { path: '/notifications', name: 'merchant-notifications', component: NotificationsView },
+        { path: '/subscription', name: 'merchant-subscription', component: SubscriptionView },
         { path: '/products', name: 'merchant-products', component: ProductListView },
         { path: '/products/new', name: 'merchant-product-create', component: ProductFormView },
         { path: '/products/:id/edit', name: 'merchant-product-edit', component: ProductFormView },

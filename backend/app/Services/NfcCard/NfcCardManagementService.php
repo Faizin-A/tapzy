@@ -330,6 +330,40 @@ class NfcCardManagementService
         });
     }
 
+    /** @return array{activation_code: string, expires_at: string} */
+    public function revealActivationCode(
+        NfcCard $card,
+        User $actor,
+        ?string $ipAddress = null,
+        ?string $userAgent = null,
+    ): array {
+        return DB::transaction(function () use ($card, $actor, $ipAddress, $userAgent): array {
+            $lockedCard = NfcCard::withoutGlobalScopes()->whereKey($card->getKey())->lockForUpdate()->firstOrFail();
+            $result = $this->activationCodes->revealForCard($lockedCard);
+
+            $this->auditLogService->recordNfcCard(
+                'activation_code_revealed',
+                $lockedCard,
+                $actor,
+                [],
+                [],
+                $ipAddress,
+                $userAgent,
+            );
+
+            return [
+                'activation_code' => $result['code'],
+                'expires_at' => $result['expires_at'],
+            ];
+        });
+    }
+
+    /** @return array{available: bool, requires_reissue: bool, expires_at: string|null} */
+    public function activationCodeStatus(NfcCard $card): array
+    {
+        return $this->activationCodes->codeStatusForCard($card);
+    }
+
     public function forceDeleteIfUnreferenced(
         NfcCard $card,
         User $actor,

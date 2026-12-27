@@ -21,6 +21,8 @@
             <file>tests/Feature/QueueStatusHistoryAuditLogModelTest.php</file>
             <file>tests/Feature/SessionGenerationMigrationTest.php</file>
             <file>tests/Feature/SchedulerConfigurationTest.php</file>
+            <file>tests/Feature/Subscription/Phase3SubscriptionTest.php</file>
+            <file>tests/Feature/Subscription/SubscriptionLifecycleRevisionTest.php</file>
             <file>tests/Feature/Subscription/SubscriptionPaymentProofTest.php</file>
             <file>tests/Feature/TenantSecurityTest.php</file>
             <file>tests/Feature/UserStoreModelTest.php</file>

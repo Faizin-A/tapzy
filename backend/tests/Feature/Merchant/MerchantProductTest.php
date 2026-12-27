@@ -15,25 +15,80 @@ class MerchantProductTest extends TestCase
 {
     use InteractsWithPrefixedMySqlDatabase;
 
-    private const TABLES = ['audit_logs', 'products', 'users', 'stores'];
+    private const TABLES = ['audit_logs', 'products', 'store_subscriptions', 'users', 'stores'];
 
     protected function setUp(): void
     {
         parent::setUp();
         config(['app.key' => 'base64:YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWE=', 'session.driver' => 'array']);
         $this->setUpPrefixedMySqlDatabase('merchant_product');
-        foreach (self::TABLES as $table) Schema::dropIfExists($table);
+        foreach (self::TABLES as $table) {
+            Schema::dropIfExists($table);
+        }
         Schema::create('stores', function (Blueprint $table): void {
-            $table->id(); $table->string('name', 150); $table->string('slug', 150)->unique(); $table->boolean('is_active')->default(true); $table->dateTime('expires_at'); $table->timestamps(); $table->softDeletes();
+            $table->id();
+            $table->string('name', 150);
+            $table->string('slug', 150)->unique();
+            $table->boolean('is_active')->default(true);
+            $table->dateTime('expires_at');
+            $table->timestamps();
+            $table->softDeletes();
+        });
+        Schema::create('store_subscriptions', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('store_id');
+            $table->unsignedBigInteger('plan_id')->nullable();
+            $table->string('status')->default('active');
+            $table->boolean('is_current')->nullable();
+            $table->timestamp('trial_ends_at')->nullable();
+            $table->timestamp('current_period_start')->nullable();
+            $table->timestamp('current_period_end')->nullable();
+            $table->timestamp('cancelled_at')->nullable();
+            $table->timestamp('suspended_at')->nullable();
+            $table->string('suspended_reason')->nullable();
+            $table->unsignedBigInteger('granted_by_user_id')->nullable();
+            $table->timestamps();
+            $table->unique(['store_id', 'is_current'], 'uq_sub_current');
+            $table->index(['store_id', 'status'], 'idx_sub_status');
+            $table->foreign('store_id', 'fk_mp_sub_store')->references('id')->on('stores')->restrictOnDelete();
         });
         Schema::create('users', function (Blueprint $table): void {
-            $table->id(); $table->string('name'); $table->string('email')->unique(); $table->string('password'); $table->string('role'); $table->unsignedBigInteger('store_id')->nullable(); $table->unsignedBigInteger('session_generation')->default(1); $table->timestamps(); $table->softDeletes();
+            $table->id();
+            $table->string('name');
+            $table->string('email')->unique();
+            $table->string('password');
+            $table->string('role');
+            $table->string('activation_status', 32)->default('active');
+            $table->unsignedBigInteger('store_id')->nullable();
+            $table->unsignedBigInteger('session_generation')->default(1);
+            $table->timestamps();
+            $table->softDeletes();
         });
         Schema::create('products', function (Blueprint $table): void {
-            $table->id(); $table->unsignedBigInteger('store_id'); $table->string('name', 150); $table->text('description')->nullable(); $table->decimal('price', 12, 2)->default(0); $table->string('category', 100)->nullable(); $table->string('image_url', 255)->nullable(); $table->boolean('is_available')->default(true); $table->boolean('is_active')->default(true); $table->timestamps(); $table->softDeletes();
+            $table->id();
+            $table->unsignedBigInteger('store_id');
+            $table->string('name', 150);
+            $table->text('description')->nullable();
+            $table->decimal('price', 12, 2)->default(0);
+            $table->string('category', 100)->nullable();
+            $table->string('image_url', 255)->nullable();
+            $table->boolean('is_available')->default(true);
+            $table->boolean('is_active')->default(true);
+            $table->timestamps();
+            $table->softDeletes();
         });
         Schema::create('audit_logs', function (Blueprint $table): void {
-            $table->id(); $table->unsignedBigInteger('store_id')->nullable(); $table->unsignedBigInteger('user_id')->nullable(); $table->string('action'); $table->string('entity_type')->nullable(); $table->unsignedBigInteger('entity_id')->nullable(); $table->json('old_values')->nullable(); $table->json('new_values')->nullable(); $table->ipAddress('ip_address')->nullable(); $table->text('user_agent')->nullable(); $table->timestamp('created_at')->useCurrent();
+            $table->id();
+            $table->unsignedBigInteger('store_id')->nullable();
+            $table->unsignedBigInteger('user_id')->nullable();
+            $table->string('action');
+            $table->string('entity_type')->nullable();
+            $table->unsignedBigInteger('entity_id')->nullable();
+            $table->json('old_values')->nullable();
+            $table->json('new_values')->nullable();
+            $table->ipAddress('ip_address')->nullable();
+            $table->text('user_agent')->nullable();
+            $table->timestamp('created_at')->useCurrent();
         });
     }
 
@@ -106,12 +161,25 @@ class MerchantProductTest extends TestCase
     {
         $store = $this->storeFixture($suffix);
         $id = DB::table('users')->insertGetId(['name' => 'Merchant', 'email' => $suffix.'-'.bin2hex(random_bytes(4)).'@example.test', 'password' => 'irrelevant', 'role' => 'merchant', 'store_id' => $store->id, 'session_generation' => 1, 'created_at' => now(), 'updated_at' => now()]);
+
         return [$store, User::query()->findOrFail($id)];
     }
 
     private function storeFixture(string $suffix): Store
     {
-        return Store::create(['name' => 'Store '.$suffix, 'slug' => 'store-'.$suffix.'-'.bin2hex(random_bytes(3)), 'is_active' => true, 'expires_at' => now()->addYear()]);
+        $store = Store::create(['name' => 'Store '.$suffix, 'slug' => 'store-'.$suffix.'-'.bin2hex(random_bytes(3)), 'is_active' => true, 'expires_at' => now()->addYear()]);
+        DB::table('store_subscriptions')->insert([
+            'store_id' => $store->id,
+            'plan_id' => null,
+            'status' => 'active',
+            'is_current' => true,
+            'current_period_start' => now()->subDay(),
+            'current_period_end' => now()->addYear(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        return $store;
     }
 
     private function productFixture(Store $store, string $name): int

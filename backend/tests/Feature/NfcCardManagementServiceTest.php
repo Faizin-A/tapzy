@@ -217,8 +217,10 @@ class NfcCardManagementServiceTest extends TestCase
 
     public function test_activation_requires_an_operational_store_and_manages_timestamps(): void
     {
-        $store = $this->createStore(active: false);
+        $store = $this->createStore(active: true);
         $card = $this->createCard($store, 'hardware-001');
+        $store->is_active = false;
+        $store->save();
 
         try {
             $this->service->setActive($card, true, $this->admin);

@@ -9,7 +9,7 @@ class MerchantActivationCode extends Model
 {
     protected $guarded = ['id'];
 
-    protected $hidden = ['code_digest'];
+    protected $hidden = ['code_digest', 'code_ciphertext'];
 
     protected function casts(): array
     {

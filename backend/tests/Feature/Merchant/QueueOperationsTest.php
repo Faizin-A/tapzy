@@ -27,7 +27,8 @@ class QueueOperationsTest extends TestCase
 
     private const TABLES = [
         'order_items', 'queue_status_histories', 'orders', 'queues', 'queue_sessions', 'nfc_cards',
-        'audit_logs', 'users', 'stores', 'products', 'sessions', 'password_reset_tokens',
+        'store_subscriptions', 'audit_logs', 'users', 'stores', 'products',
+        'sessions', 'password_reset_tokens',
     ];
 
     protected function setUp(): void
@@ -59,11 +60,13 @@ class QueueOperationsTest extends TestCase
             '2026_11_06_000009_create_audit_logs_table.php',
             '2026_11_06_000010_add_session_generation_to_users_table.php',
             '2026_11_07_000000_add_expires_at_to_stores_table.php',
+            '2026_12_02_000000_add_payment_tracking_to_orders_table.php',
         ] as $path) {
             $migration = require database_path('migrations/'.$path);
             $migration->up();
             $this->migrations[] = $migration;
         }
+        $this->createStoreSubscriptionsTable();
     }
 
     protected function tearDown(): void
@@ -92,6 +95,8 @@ class QueueOperationsTest extends TestCase
             'total_items' => 1,
             'total_price' => 25000,
             'status' => 'ready',
+            'payment_status' => 'paid',
+            'paid_at' => now(),
             'created_at' => now(),
             'updated_at' => now(),
         ]);
@@ -103,14 +108,14 @@ class QueueOperationsTest extends TestCase
             ->assertJsonPath('data.0.has_order', true);
 
         $this->merchantRequest($merchant)->postJson('/api/v1/merchant/queues/next/call')
-            ->assertOk()->assertJsonPath('data.status', 'called');
+            ->assertOk()->assertJsonPath('data.status', 'in_service');
         $this->merchantRequest($merchant)->postJson("/api/v1/merchant/queues/{$queueId}/start")
             ->assertOk()->assertJsonPath('data.status', 'in_service');
         $this->merchantRequest($merchant)->postJson("/api/v1/merchant/queues/{$queueId}/complete")
             ->assertOk()->assertJsonPath('data.status', 'completed');
 
         $this->assertSame('completed', DB::table('orders')->where('queue_id', $queueId)->value('status'));
-        $this->assertSame(3, DB::table('queue_status_histories')->where('queue_id', $queueId)->count());
+        $this->assertSame(2, DB::table('queue_status_histories')->where('queue_id', $queueId)->count());
         Event::assertDispatchedTimes(QueueChanged::class, 3);
     }
 
@@ -125,11 +130,11 @@ class QueueOperationsTest extends TestCase
         $this->merchantRequest($merchant)->postJson("/api/v1/merchant/queues/{$skipQueueId}/skip")
             ->assertOk()->assertJsonPath('data.status', 'skipped');
         $this->merchantRequest($merchant)->postJson("/api/v1/merchant/queues/{$skipQueueId}/call")
-            ->assertOk()->assertJsonPath('data.status', 'called');
+            ->assertOk()->assertJsonPath('data.status', 'in_service');
         $this->merchantRequest($merchant)->postJson("/api/v1/merchant/queues/{$cancelQueueId}/cancel")
             ->assertOk()->assertJsonPath('data.status', 'cancelled');
 
-        $this->assertSame('called', DB::table('queues')->where('id', $skipQueueId)->value('status'));
+        $this->assertSame('in_service', DB::table('queues')->where('id', $skipQueueId)->value('status'));
         $this->assertSame('cancelled', DB::table('queues')->where('id', $cancelQueueId)->value('status'));
         $this->assertSame(2, DB::table('queue_status_histories')->where('queue_id', $skipQueueId)->count());
         $this->assertSame(1, DB::table('queue_status_histories')->where('queue_id', $cancelQueueId)->count());
@@ -230,6 +235,8 @@ class QueueOperationsTest extends TestCase
             'store_id' => $store->id,
             'queue_id' => $first,
             'status' => 'cancelled',
+            'payment_status' => 'paid',
+            'paid_at' => now(),
             'created_at' => now(),
             'updated_at' => now(),
         ]);
@@ -239,16 +246,20 @@ class QueueOperationsTest extends TestCase
         $this->assertSame($beforeHistory, DB::table('queue_status_histories')->where('queue_id', $first)->count());
     }
 
-    public function test_concurrent_next_call_assigns_distinct_queues(): void
+    public function test_concurrent_next_call_allows_only_one_in_service_queue(): void
     {
-        if (! function_exists('pcntl_fork') || ! function_exists('stream_socket_pair')) {
+        if (! function_exists('pcntl_fork')
+            || ! function_exists('pcntl_waitpid')
+            || ! function_exists('posix_kill')
+            || ! defined('SIGTERM')
+            || ! function_exists('stream_socket_pair')) {
             $this->markTestSkipped('Process and socket support is required for a real concurrency check.');
         }
 
         [$store, $merchant] = $this->merchantFixture('concurrency');
         $sessionId = $this->insertSession($store->id);
-        $this->insertQueue($store->id, $sessionId, 1, 'waiting');
-        $this->insertQueue($store->id, $sessionId, 2, 'waiting');
+        $firstId = $this->insertQueue($store->id, $sessionId, 1, 'waiting');
+        $secondId = $this->insertQueue($store->id, $sessionId, 2, 'waiting');
         $connectionName = (string) config('database.default');
         $channels = [];
         $children = [];
@@ -270,23 +281,39 @@ class QueueOperationsTest extends TestCase
             foreach ($channels as $channel) {
                 fwrite($channel, "go\n");
             }
-            $queueIds = [];
+            $results = [];
             foreach ($channels as $pid => $channel) {
                 stream_set_timeout($channel, 15);
                 $line = fgets($channel);
                 $this->assertIsString($line, "Concurrency worker {$pid} did not return.");
-                $result = json_decode($line, true, 512, JSON_THROW_ON_ERROR);
-                $this->assertArrayNotHasKey('error', $result, $result['message'] ?? 'Worker failed.');
-                $queueIds[] = $result['queue_id'];
-            }
-            $this->assertCount(2, array_unique($queueIds));
-            $this->assertSame(2, DB::table('queues')->whereIn('id', $queueIds)->where('status', 'called')->count());
-            $this->assertSame(2, DB::table('queue_status_histories')->whereIn('queue_id', $queueIds)->count());
-        } finally {
-            foreach ($channels as $channel) {
-                if (is_resource($channel)) fclose($channel);
+                $results[] = json_decode($line, true, 512, JSON_THROW_ON_ERROR);
             }
             foreach (array_keys($children) as $pid) {
+                $status = 0;
+                $this->assertSame($pid, pcntl_waitpid($pid, $status));
+                unset($children[$pid]);
+            }
+
+            $succeeded = array_values(array_filter($results, fn (array $result): bool => isset($result['queue_id'])));
+            $conflicts = array_values(array_filter($results, fn (array $result): bool => isset($result['error'])));
+
+            $this->assertCount(1, $succeeded);
+            $this->assertCount(1, $conflicts);
+            $this->assertSame($firstId, $succeeded[0]['queue_id']);
+            $this->assertSame(ConflictHttpException::class, $conflicts[0]['error']);
+            $this->assertSame('Masih ada antrean lain yang sedang dilayani.', $conflicts[0]['message']);
+            $this->assertSame(1, DB::table('queues')->where('store_id', $store->id)->where('status', 'in_service')->count());
+            $this->assertSame('in_service', DB::table('queues')->where('id', $firstId)->value('status'));
+            $this->assertSame('waiting', DB::table('queues')->where('id', $secondId)->value('status'));
+            $this->assertSame(1, DB::table('queue_status_histories')->whereIn('queue_id', [$firstId, $secondId])->count());
+        } finally {
+            foreach ($channels as $channel) {
+                if (is_resource($channel)) {
+                    fclose($channel);
+                }
+            }
+            foreach (array_keys($children) as $pid) {
+                posix_kill($pid, SIGTERM);
                 pcntl_waitpid($pid, $status);
             }
         }
@@ -328,6 +355,7 @@ class QueueOperationsTest extends TestCase
                 Schema::table('users', function (Blueprint $table): void {
                     $table->string('name', 150)->change();
                     $table->enum('role', ['super_admin', 'merchant'])->default('merchant');
+                    $table->string('activation_status', 32)->default('active');
                     $table->unsignedBigInteger('store_id')->nullable();
                     $table->softDeletes();
                     $table->index('role');
@@ -341,10 +369,18 @@ class QueueOperationsTest extends TestCase
 
             public function down(): void
             {
-                if (! Schema::hasTable('users')) return;
-                if (Schema::hasColumn('users', 'store_id')) Schema::table('users', fn (Blueprint $table) => $table->dropForeign($this->foreignKeyName));
+                if (! Schema::hasTable('users')) {
+                    return;
+                }
+                if (Schema::hasColumn('users', 'store_id')) {
+                    Schema::table('users', fn (Blueprint $table) => $table->dropForeign($this->foreignKeyName));
+                }
                 Schema::table('users', function (Blueprint $table): void {
-                    foreach (['role', 'store_id', 'deleted_at'] as $column) if (Schema::hasColumn('users', $column)) $table->dropColumn($column);
+                    foreach (['role', 'store_id', 'deleted_at'] as $column) {
+                        if (Schema::hasColumn('users', $column)) {
+                            $table->dropColumn($column);
+                        }
+                    }
                 });
             }
         };
@@ -355,6 +391,7 @@ class QueueOperationsTest extends TestCase
     private function merchantRequest(User $merchant): static
     {
         Auth::forgetGuards();
+
         return $this->withHeaders(['Origin' => 'http://localhost:3000', 'Referer' => 'http://localhost:3000/'])
             ->withSession(['auth_session_generation' => 1])
             ->actingAs($merchant, 'web');
@@ -363,7 +400,18 @@ class QueueOperationsTest extends TestCase
     private function merchantFixture(string $suffix): array
     {
         $store = Store::create(['name' => 'Store '.$suffix, 'slug' => 'store-'.$suffix.'-'.Str::lower(Str::random(6)), 'is_active' => true, 'expires_at' => now()->addYear()]);
+        DB::table('store_subscriptions')->insert([
+            'store_id' => $store->id,
+            'plan_id' => null,
+            'status' => 'active',
+            'is_current' => true,
+            'current_period_start' => now()->subDay(),
+            'current_period_end' => now()->addYear(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
         $id = DB::table('users')->insertGetId(['name' => 'Merchant', 'email' => $suffix.'-'.Str::lower(Str::random(8)).'@example.test', 'password' => 'irrelevant', 'role' => 'merchant', 'store_id' => $store->id, 'session_generation' => 1, 'created_at' => now(), 'updated_at' => now()]);
+
         return [$store, User::findOrFail($id)];
     }
 
@@ -375,5 +423,27 @@ class QueueOperationsTest extends TestCase
     private function insertQueue(int $storeId, int $sessionId, int $number, string $status): int
     {
         return DB::table('queues')->insertGetId(['store_id' => $storeId, 'queue_session_id' => $sessionId, 'queue_number' => $number, 'formatted_number' => 'A-'.str_pad((string) $number, 3, '0', STR_PAD_LEFT), 'source' => 'manual', 'access_token_hash' => hash('sha256', Str::random(40)), 'status' => $status, 'called_at' => in_array($status, ['called', 'in_service'], true) ? now() : null, 'served_at' => $status === 'in_service' ? now() : null, 'created_at' => now(), 'updated_at' => now()]);
+    }
+
+    private function createStoreSubscriptionsTable(): void
+    {
+        Schema::create('store_subscriptions', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('store_id');
+            $table->unsignedBigInteger('plan_id')->nullable();
+            $table->string('status')->default('active');
+            $table->boolean('is_current')->nullable();
+            $table->timestamp('trial_ends_at')->nullable();
+            $table->timestamp('current_period_start')->nullable();
+            $table->timestamp('current_period_end')->nullable();
+            $table->timestamp('cancelled_at')->nullable();
+            $table->timestamp('suspended_at')->nullable();
+            $table->string('suspended_reason')->nullable();
+            $table->unsignedBigInteger('granted_by_user_id')->nullable();
+            $table->timestamps();
+            $table->unique(['store_id', 'is_current'], 'uq_sub_current');
+            $table->index(['store_id', 'status'], 'idx_sub_status');
+            $table->foreign('store_id', 'fk_qop_sub_store')->references('id')->on('stores')->restrictOnDelete();
+        });
     }
 }

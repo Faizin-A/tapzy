@@ -12,8 +12,8 @@
                 <div class="min-w-0 flex-1">
                     <div class="flex items-center gap-2">
                         <h2 class="truncate text-lg font-extrabold tracking-tight">{{ profile?.name || storeName }}</h2>
-                        <span class="shrink-0 rounded-full px-2 py-0.5 text-[0.625rem] font-bold" :class="profile?.is_operational ? 'bg-success-600 text-white' : 'bg-brand-600 text-white'">
-                            {{ profile?.is_operational ? 'Buka' : 'Tutup' }}
+                        <span class="shrink-0 rounded-full px-2 py-0.5 text-[0.625rem] font-bold" :class="profile?.is_operational && profile?.can_operate ? 'bg-success-600 text-white' : 'bg-warning-600 text-white'">
+                            {{ !profile?.is_operational ? 'Tutup' : profile?.can_operate ? 'Buka' : 'Terkunci' }}
                         </span>
                     </div>
                     <p class="mt-1 truncate text-xs text-white/55">{{ account?.name || 'Merchant' }} · @{{ account?.username || '—' }}</p>
@@ -28,6 +28,15 @@
                 <div class="min-w-0 flex-1">
                     <p class="text-sm font-bold text-ink">Profil toko</p>
                     <p class="truncate text-xs text-muted">Nama, lokasi, Maps, waktu layanan</p>
+                </div>
+                <AppIcon name="chevron-right" size="sm" class="text-stone-400" />
+            </RouterLink>
+
+            <RouterLink to="/subscription" class="merchant-card flex items-center gap-3 p-3.5 transition hover:border-stone-300">
+                <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-warning-50 text-warning-700"><AppIcon name="wallet" size="md" /></span>
+                <div class="min-w-0 flex-1">
+                    <p class="text-sm font-bold text-ink">Langganan</p>
+                    <p class="truncate text-xs text-muted">Status, invoice, pembayaran, dan riwayat</p>
                 </div>
                 <AppIcon name="chevron-right" size="sm" class="text-stone-400" />
             </RouterLink>

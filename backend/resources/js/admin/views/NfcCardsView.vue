@@ -38,8 +38,8 @@
         </aside>
 
         <aside v-if="oneTimeActivationCode" class="mt-3 rounded-xl border border-rose-300 bg-rose-50 p-4 text-rose-900">
-            <h2 class="font-bold">Kode aktivasi rahasia merchant — tampil sekali</h2>
-            <p class="mt-1 text-sm leading-5">Serahkan kode ini kepada pemilik melalui kanal terpisah dari URL/QR NFC. Jangan tulis atau cetak kode pada kartu maupun QR.</p>
+            <h2 class="font-bold">Kode aktivasi rahasia merchant</h2>
+            <p class="mt-1 text-sm leading-5">Serahkan kode ini kepada pemilik melalui kanal terpisah dari URL/QR NFC. Selama masih aktif, Super Admin dapat melihatnya kembali dari Detail Kartu. Jangan tulis atau cetak kode pada kartu maupun QR.</p>
             <code class="mt-3 block overflow-x-auto rounded-lg border border-rose-200 bg-white p-3 text-center font-mono text-lg font-extrabold tracking-[0.12em]">{{ oneTimeActivationCode }}</code>
             <div class="mt-3 flex flex-wrap items-center gap-3">
                 <button class="rounded-lg bg-rose-700 px-3 py-2 text-sm font-semibold text-white" @click="copyActivationCode">{{ activationCodeCopied ? 'Tersalin' : 'Salin kode untuk diserahkan terpisah' }}</button>
@@ -89,17 +89,26 @@
             <p class="mt-2 text-sm text-muted">Toko {{ storeName(selectedCard.store_id) }} · {{ typeName(selectedCard.type) }} · {{ selectedCard.is_active ? 'Aktif' : 'Nonaktif' }}</p>
             <p class="mt-1 text-xs text-muted">Diterbitkan {{ formatDate(selectedCard.created_at) }} · Diaktifkan {{ formatDate(selectedCard.activated_at) }} · Terakhir digunakan {{ formatDate(selectedCard.last_used_at) }}</p>
             <div class="mt-3 flex flex-wrap gap-2">
+                <button v-if="activationCodeStatus?.available" type="button" class="rounded-lg border border-rose-300 px-3 py-2 text-sm font-semibold text-rose-800 hover:bg-rose-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500" :disabled="revealingActivationCode" @click="revealActivationCode(selectedCard)">{{ revealingActivationCode ? 'Memuat kode…' : 'Lihat Kode' }}</button>
                 <button v-if="!selectedCard.is_active" class="rounded-lg border border-rose-300 px-3 py-2 text-sm font-semibold text-rose-800" :disabled="reissuingActivationCode" @click="issueActivationCode(selectedCard)">{{ reissuingActivationCode ? 'Menerbitkan…' : 'Terbitkan ulang kode aktivasi' }}</button>
                 <button class="rounded-lg border px-3 py-2 text-sm" @click="selectedCard = null">Tutup detail</button>
             </div>
+            <p v-if="activationCodeStatus?.requires_reissue" class="mt-3 rounded-lg bg-warning-50 p-3 text-sm text-warning-900">Kode ini diterbitkan sebelum fitur pemulihan tersedia dan tidak dapat dilihat kembali. Terbitkan ulang untuk menggantinya.</p>
         </aside>
 
-        <aside v-if="reissuedActivationCode" class="mt-3 rounded-xl border border-rose-300 bg-rose-50 p-4 text-rose-900">
-            <h2 class="font-bold">Kode aktivasi baru — tampil sekali</h2>
-            <p class="mt-1 text-sm">Kode sebelumnya telah dicabut. Serahkan kode baru secara terpisah dari URL NFC.</p>
-            <code class="mt-3 block overflow-x-auto rounded-lg border border-rose-200 bg-white p-3 text-center font-mono text-lg font-extrabold tracking-[0.12em]">{{ reissuedActivationCode }}</code>
-            <button class="mt-3 rounded-lg bg-rose-700 px-3 py-2 text-sm font-semibold text-white" @click="copyActivationCode(reissuedActivationCode)">{{ activationCodeCopied ? 'Tersalin' : 'Salin kode' }}</button>
-        </aside>
+        <dialog ref="activationCodeDialog" class="w-[min(92vw,34rem)] rounded-2xl border border-rose-200 bg-white p-0 text-ink shadow-2xl backdrop:bg-ink/60" aria-labelledby="activation-code-title" @close="closeActivationCode">
+            <div class="p-5 sm:p-6">
+                <p class="text-xs font-extrabold uppercase tracking-[0.12em] text-rose-700">Informasi rahasia</p>
+                <h2 id="activation-code-title" class="mt-1 text-lg font-extrabold">Kode aktivasi merchant</h2>
+                <p class="mt-2 text-sm leading-5 text-muted">Gunakan hanya untuk merchant yang sesuai dan sampaikan melalui kanal terpisah dari URL NFC. Jangan kirim ke chat atau pihak yang tidak berwenang.</p>
+                <code class="mt-4 block overflow-x-auto rounded-xl border border-rose-200 bg-rose-50 p-4 text-center font-mono text-lg font-extrabold tracking-[0.12em] text-rose-900">{{ revealedActivationCode }}</code>
+                <p v-if="activationCodeExpiresAt" class="mt-2 text-xs text-muted">Berlaku sampai {{ formatDate(activationCodeExpiresAt) }}</p>
+                <div class="mt-5 flex flex-wrap justify-end gap-2">
+                    <button type="button" class="rounded-lg border border-line px-3 py-2 text-sm font-semibold hover:bg-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500" @click="activationCodeDialog?.close()">Tutup dan hapus kode</button>
+                    <button type="button" class="rounded-lg bg-rose-700 px-3 py-2 text-sm font-semibold text-white hover:bg-rose-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500" @click="copyActivationCode(revealedActivationCode)">{{ activationCodeCopied ? 'Tersalin' : 'Salin kode' }}</button>
+                </div>
+            </div>
+        </dialog>
 
         <form v-if="showForm" class="mt-5 grid gap-4 rounded-xl border border-line bg-white p-5 shadow-sm sm:grid-cols-2" @submit.prevent="submit">
             <label class="text-sm font-medium sm:col-span-2">Toko<select v-model.number="form.store_id" class="mt-1 block w-full rounded-lg border border-line px-3 py-2 font-normal outline-none focus:border-brand-500" required><option disabled value="">Pilih toko</option><option v-for="store in stores" :key="store.id" :value="store.id" :disabled="!canIssueNfcCardForStore(store)">{{ store.store_code }} · {{ store.name }}{{ nfcStoreAvailabilityLabel(store) }}</option></select><span v-if="selectedStoreExpiryNotice" class="mt-1 block text-xs text-amber-700">{{ selectedStoreExpiryNotice }}</span></label>
@@ -164,8 +173,8 @@
 </template>
 
 <script setup>
-import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
-import { archiveNfcCard, createNfcCard, errorMessage, getNfcCard, getNfcCardQr, getNfcCardUrl, listNfcCards, listStores, permanentlyDeleteNfcCard, reissueNfcActivationCode, updateNfcCard, updateNfcCardStatus } from '../api';
+import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
+import { archiveNfcCard, createNfcCard, errorMessage, getNfcActivationCodeStatus, getNfcCard, getNfcCardQr, getNfcCardUrl, listNfcCards, listStores, permanentlyDeleteNfcCard, reissueNfcActivationCode, revealNfcActivationCode as revealActivationCodeRequest, updateNfcCard, updateNfcCardStatus } from '../api';
 import { canIssueNfcCardForStore, nfcStoreAvailabilityLabel } from '../nfcStoreAvailability';
 
 const loading = ref(true);
@@ -184,9 +193,13 @@ const oneTimeCard = ref(null);
 const oneTimeQrCode = ref('');
 const oneTimeActivationCode = ref('');
 const oneTimeActivationExpiresAt = ref(null);
-const reissuedActivationCode = ref('');
 const activationCodeCopied = ref(false);
 const reissuingActivationCode = ref(false);
+const revealingActivationCode = ref(false);
+const activationCodeStatus = ref(null);
+const revealedActivationCode = ref('');
+const activationCodeExpiresAt = ref(null);
+const activationCodeDialog = ref(null);
 const retrievedUrl = ref('');
 const retrievedQrCode = ref('');
 const retrievedCopied = ref(false);
@@ -437,19 +450,47 @@ async function submit() {
 
 async function issueActivationCode(card) {
     if (!card?.id || reissuingActivationCode.value) return;
+    if (!window.confirm(`Terbitkan ulang kode aktivasi untuk ${card.label}? Kode sebelumnya langsung tidak berlaku. Kode baru dapat dilihat kembali selama masih aktif.`)) return;
     reissuingActivationCode.value = true;
     error.value = '';
-    reissuedActivationCode.value = '';
     try {
         const result = await reissueNfcActivationCode(card.id);
-        reissuedActivationCode.value = result.activation_code;
-        oneTimeActivationExpiresAt.value = result.expires_at ?? null;
-        activationCodeCopied.value = false;
+        activationCodeStatus.value = { available: true, requires_reissue: false, expires_at: result.expires_at };
+        await openActivationCode(result.activation_code, result.expires_at);
     } catch (failure) {
         error.value = errorMessage(failure);
     } finally {
         reissuingActivationCode.value = false;
     }
+}
+
+async function revealActivationCode(card) {
+    if (!card?.id || revealingActivationCode.value) return;
+    revealingActivationCode.value = true;
+    error.value = '';
+    try {
+        const result = await revealActivationCodeRequest(card.id);
+        await openActivationCode(result.activation_code, result.expires_at);
+    } catch (failure) {
+        error.value = errorMessage(failure);
+        try { activationCodeStatus.value = await getNfcActivationCodeStatus(card.id); } catch { /* Keep the reveal error visible. */ }
+    } finally {
+        revealingActivationCode.value = false;
+    }
+}
+
+async function openActivationCode(code, expiresAt) {
+    revealedActivationCode.value = code;
+    activationCodeExpiresAt.value = expiresAt ?? null;
+    activationCodeCopied.value = false;
+    await nextTick();
+    if (!activationCodeDialog.value?.open) activationCodeDialog.value?.showModal();
+}
+
+function closeActivationCode() {
+    revealedActivationCode.value = '';
+    activationCodeExpiresAt.value = null;
+    activationCodeCopied.value = false;
 }
 
 async function copyActivationCode(value = oneTimeActivationCode.value) {
@@ -541,7 +582,11 @@ async function copyUrl() {
 }
 
 async function showDetails(card) {
-    try { selectedCard.value = await getNfcCard(card.id); }
+    activationCodeStatus.value = null;
+    try {
+        selectedCard.value = await getNfcCard(card.id);
+        activationCodeStatus.value = await getNfcActivationCodeStatus(card.id);
+    }
     catch (failure) { error.value = errorMessage(failure); }
 }
 

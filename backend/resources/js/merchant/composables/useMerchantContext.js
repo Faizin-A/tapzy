@@ -3,6 +3,8 @@ import { errorMessage, loadDashboard } from '../api';
 
 const state = reactive({
     store: null,
+    subscription: null,
+    canOperate: false,
     session: null,
     queueCounts: {},
     orderCounts: {},
@@ -22,6 +24,8 @@ async function refresh({ silent = false } = {}) {
     inflight = loadDashboard()
         .then((data) => {
             state.store = data?.store ?? null;
+            state.subscription = data?.subscription ?? null;
+            state.canOperate = Boolean(data?.can_operate);
             state.session = data?.queue_session ?? null;
             state.queueCounts = data?.queue_counts ?? {};
             state.orderCounts = data?.order_counts ?? {};
@@ -64,6 +68,7 @@ export function useMerchantContext() {
     const storeName = computed(() => state.store?.name || 'Toko Anda');
     const hasActiveSession = computed(() => state.session?.status === 'active');
     const isOperational = computed(() => Boolean(state.store?.is_operational));
+    const canOperate = computed(() => Boolean(state.canOperate));
 
     return {
         state,
@@ -71,6 +76,7 @@ export function useMerchantContext() {
         storeName,
         hasActiveSession,
         isOperational,
+        canOperate,
         refresh,
         notifySessionChanged,
     };

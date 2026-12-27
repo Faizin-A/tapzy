@@ -45,6 +45,7 @@ class NfcCardManagementTest extends TestCase
 
             Schema::create('stores', function (Blueprint $table): void {
                 $table->id();
+                $table->string('store_code', 20)->unique('uq_stores_store_code');
                 $table->string('name', 150);
                 $table->string('slug', 150)->unique();
                 $table->boolean('is_active')->default(true);
@@ -56,14 +57,18 @@ class NfcCardManagementTest extends TestCase
             Schema::create('users', function (Blueprint $table): void {
                 $table->id();
                 $table->string('name', 150);
+                $table->string('username', 50)->nullable();
                 $table->string('email')->unique();
                 $table->string('password');
                 $table->rememberToken();
                 $table->string('role');
+                $table->boolean('is_primary')->default(false);
+                $table->string('activation_status', 32)->default('active');
                 $table->unsignedBigInteger('store_id')->nullable();
                 $table->unsignedBigInteger('session_generation')->default(1);
                 $table->timestamps();
                 $table->softDeletes();
+                $table->unique(['store_id', 'username'], 'uq_users_store_username');
             });
 
             Schema::create('nfc_cards', function (Blueprint $table): void {
@@ -183,7 +188,7 @@ class NfcCardManagementTest extends TestCase
         $svg = $response->json('data.qr_code.svg');
         $dataUri = $response->json('data.qr_code.data_uri');
 
-        $dom = new \DOMDocument();
+        $dom = new \DOMDocument;
         $this->assertTrue($dom->loadXML($svg), 'QR SVG must be valid XML');
         $this->assertSame('svg', $dom->documentElement->nodeName);
         $this->assertSame('http://www.w3.org/2000/svg', $dom->documentElement->getAttribute('xmlns'));
@@ -297,8 +302,10 @@ class NfcCardManagementTest extends TestCase
     {
         $admin = $this->createSuperAdmin();
         $this->login($admin)->assertOk();
-        $store = $this->createStore(active: false);
+        $store = $this->createStore(active: true);
         $card = $this->createCard($store);
+        $store->is_active = false;
+        $store->save();
 
         $this->withSpaOrigin()->patchJson("/api/v1/admin/nfc-cards/{$card['id']}/status", [
             'is_active' => true,
@@ -307,8 +314,12 @@ class NfcCardManagementTest extends TestCase
 
     public function test_merchant_cannot_access_admin_card_endpoints(): void
     {
+        $admin = $this->createSuperAdmin();
+        $this->login($admin)->assertOk();
         $store = $this->createStore();
+        $card = $this->createCard($store);
         $merchant = $this->createMerchant($store);
+        $this->withSpaOrigin()->postJson('/api/v1/auth/logout')->assertNoContent();
         $this->login($merchant)->assertOk();
 
         $this->withSpaOrigin()->getJson('/api/v1/admin/nfc-cards')->assertForbidden();
@@ -317,6 +328,7 @@ class NfcCardManagementTest extends TestCase
             'label' => 'Meja 01',
             'type' => 'table',
         ])->assertForbidden();
+        $this->withSpaOrigin()->postJson('/api/v1/admin/nfc-cards/'.$card['id'].'/activation-code')->assertForbidden();
     }
 
     public function test_card_creation_for_soft_deleted_store_returns_not_found(): void
@@ -351,6 +363,16 @@ class NfcCardManagementTest extends TestCase
 
     private function login(User $user): TestResponse
     {
+        if ($user->role === 'merchant') {
+            $storeCode = DB::table('stores')->where('id', $user->store_id)->value('store_code');
+
+            return $this->withSpaOrigin()->postJson('/api/v1/auth/login', [
+                'store_code' => $storeCode,
+                'username' => $user->username,
+                'password' => 'correct-password',
+            ]);
+        }
+
         return $this->withSpaOrigin()->postJson('/api/v1/auth/login', [
             'email' => $user->email,
             'password' => 'correct-password',
@@ -368,6 +390,7 @@ class NfcCardManagementTest extends TestCase
     private function createStore(bool $active = true): Store
     {
         return Store::create([
+            'store_code' => 'TAPZY-'.strtoupper(bin2hex(random_bytes(3))),
             'name' => 'Store '.bin2hex(random_bytes(4)),
             'slug' => 'store-'.bin2hex(random_bytes(6)),
             'is_active' => $active,
@@ -379,10 +402,12 @@ class NfcCardManagementTest extends TestCase
     {
         $user = new User([
             'name' => 'Merchant',
+            'username' => 'merchant_'.bin2hex(random_bytes(4)),
             'email' => 'merchant-'.bin2hex(random_bytes(6)).'@example.test',
             'password' => 'correct-password',
         ]);
         $user->role = 'merchant';
+        $user->activation_status = 'active';
         $user->store_id = $store->getKey();
         $user->save();
 
@@ -393,10 +418,12 @@ class NfcCardManagementTest extends TestCase
     {
         $user = new User([
             'name' => 'Super Admin',
+            'username' => 'admin_'.bin2hex(random_bytes(4)),
             'email' => 'admin-'.bin2hex(random_bytes(6)).'@example.test',
             'password' => 'correct-password',
         ]);
         $user->role = 'super_admin';
+        $user->activation_status = 'active';
         $user->store_id = null;
         $user->save();
 

@@ -61,7 +61,7 @@ class CustomerQueueLifecycleSqliteTest extends TestCase
             $table->unsignedBigInteger('store_id');
             $table->string('card_uid')->unique();
             $table->char('public_token_hash', 64)->unique();
-                $table->text('public_token_encrypted')->nullable();
+            $table->text('public_token_encrypted')->nullable();
             $table->string('label');
             $table->string('type')->default('table');
             $table->boolean('is_active')->default(true);
@@ -125,6 +125,8 @@ class CustomerQueueLifecycleSqliteTest extends TestCase
             $table->unsignedBigInteger('store_id');
             $table->unsignedBigInteger('queue_id')->nullable();
             $table->string('status');
+            $table->string('payment_status')->default('unpaid');
+            $table->timestamp('paid_at')->nullable();
             $table->timestamp('completed_at')->nullable();
             $table->timestamps();
             $table->softDeletes();
@@ -202,6 +204,8 @@ class CustomerQueueLifecycleSqliteTest extends TestCase
             'store_id' => $store->id,
             'queue_id' => $firstId,
             'status' => 'ready',
+            'payment_status' => 'paid',
+            'paid_at' => now(),
             'created_at' => now(),
             'updated_at' => now(),
         ]);

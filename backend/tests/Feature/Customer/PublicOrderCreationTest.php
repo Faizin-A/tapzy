@@ -15,6 +15,7 @@ class PublicOrderCreationTest extends TestCase
     use InteractsWithPrefixedMySqlDatabase;
 
     private const ISOLATED_TABLES = [
+        'store_subscriptions',
         'order_items',
         'orders',
         'products',
@@ -50,6 +51,25 @@ class PublicOrderCreationTest extends TestCase
                 $table->dateTime('expires_at');
                 $table->timestamps();
                 $table->softDeletes();
+            });
+
+            Schema::create('store_subscriptions', function (Blueprint $table): void {
+                $table->id();
+                $table->unsignedBigInteger('store_id');
+                $table->unsignedBigInteger('plan_id')->nullable();
+                $table->string('status')->default('active');
+                $table->boolean('is_current')->nullable();
+                $table->timestamp('trial_ends_at')->nullable();
+                $table->timestamp('current_period_start')->nullable();
+                $table->timestamp('current_period_end')->nullable();
+                $table->timestamp('cancelled_at')->nullable();
+                $table->timestamp('suspended_at')->nullable();
+                $table->string('suspended_reason')->nullable();
+                $table->unsignedBigInteger('granted_by_user_id')->nullable();
+                $table->timestamps();
+                $table->unique(['store_id', 'is_current'], 'uq_sub_current');
+                $table->index(['store_id', 'status'], 'idx_sub_status');
+                $table->foreign('store_id', 'fk_sub_store')->references('id')->on('stores')->restrictOnDelete();
             });
 
             Schema::create('nfc_cards', function (Blueprint $table): void {
@@ -156,6 +176,8 @@ class PublicOrderCreationTest extends TestCase
                 $table->decimal('discount_amount', 12, 2)->default(0.00);
                 $table->decimal('total_price', 12, 2)->default(0.00);
                 $table->enum('status', ['pending', 'confirmed', 'preparing', 'ready', 'completed', 'cancelled'])->default('pending');
+                $table->enum('payment_status', ['unpaid', 'paid'])->default('unpaid');
+                $table->timestamp('paid_at')->nullable();
                 $table->timestamp('completed_at')->nullable();
                 $table->text('notes')->nullable();
                 $table->timestamps();
@@ -306,22 +328,36 @@ class PublicOrderCreationTest extends TestCase
             ->assertJsonPath('error_code', 'ORDERING_DISABLED');
     }
 
-    public function test_rejects_inactive_and_expired_store(): void
+    public function test_rejects_inactive_store_and_expired_subscription_while_allowing_past_store_expires_at(): void
     {
         $inactive = $this->seedOrderableQueue(isActive: false);
-        $expired = $this->seedOrderableQueue(expiresAt: now()->subHour());
+        $expiredStoreDate = $this->seedOrderableQueue(expiresAt: now()->subHour());
+        $expiredSubscription = $this->seedOrderableQueue();
+        DB::table('store_subscriptions')
+            ->where('store_id', $expiredSubscription->storeId)
+            ->update([
+                'status' => 'expired',
+                'current_period_end' => now()->subDay(),
+            ]);
+
         $inactiveProduct = $this->insertProduct($inactive->storeId, 'Kopi', 10000);
-        $expiredProduct = $this->insertProduct($expired->storeId, 'Kopi', 10000);
+        $expiredStoreProduct = $this->insertProduct($expiredStoreDate->storeId, 'Kopi', 10000);
+        $expiredSubProduct = $this->insertProduct($expiredSubscription->storeId, 'Kopi', 10000);
 
         $this->postJson("/api/v1/public/queues/{$inactive->accessToken}/orders", [
             'items' => [['product_id' => $inactiveProduct, 'quantity' => 1]],
         ])->assertStatus(409)
             ->assertJsonPath('error_code', 'STORE_NOT_OPERATIONAL');
 
-        $this->postJson("/api/v1/public/queues/{$expired->accessToken}/orders", [
-            'items' => [['product_id' => $expiredProduct, 'quantity' => 1]],
-        ])->assertStatus(409)
-            ->assertJsonPath('error_code', 'STORE_NOT_OPERATIONAL');
+        $this->postJson("/api/v1/public/queues/{$expiredStoreDate->accessToken}/orders", [
+            'items' => [['product_id' => $expiredStoreProduct, 'quantity' => 1]],
+        ])->assertCreated()
+            ->assertJsonPath('data.status', 'pending');
+
+        $this->postJson("/api/v1/public/queues/{$expiredSubscription->accessToken}/orders", [
+            'items' => [['product_id' => $expiredSubProduct, 'quantity' => 1]],
+        ])->assertStatus(403)
+            ->assertJsonPath('error_code', 'SUBSCRIPTION_EXPIRED');
     }
 
     public function test_soft_deleted_store_returns_not_found(): void
@@ -574,7 +610,7 @@ class PublicOrderCreationTest extends TestCase
         mixed $expiresAt = null,
         string $orderingMode = 'queue_and_order',
     ): int {
-        return DB::table('stores')->insertGetId([
+        $storeId = DB::table('stores')->insertGetId([
             'name' => 'Store '.Str::random(5),
             'slug' => 'store-'.Str::random(8),
             'avg_service_time' => 10,
@@ -587,6 +623,19 @@ class PublicOrderCreationTest extends TestCase
             'created_at' => now(),
             'updated_at' => now(),
         ]);
+
+        DB::table('store_subscriptions')->insert([
+            'store_id' => $storeId,
+            'plan_id' => null,
+            'status' => 'active',
+            'is_current' => true,
+            'current_period_start' => now()->subDay(),
+            'current_period_end' => now()->addYear(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        return $storeId;
     }
 
     private function insertCard(int $storeId): int

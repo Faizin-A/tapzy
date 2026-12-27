@@ -6,6 +6,8 @@ use App\Models\MerchantActivationCode;
 use App\Models\NfcCard;
 use App\Models\Store;
 use App\Models\User;
+use Illuminate\Contracts\Encryption\DecryptException;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
@@ -119,7 +121,73 @@ class MerchantActivationCodeService
 
         $code->status = 'used';
         $code->used_at = now();
+        $code->code_ciphertext = null;
         $code->save();
+    }
+
+    /** @return array{code: string, expires_at: string, requires_reissue: bool} */
+    public function revealForCard(NfcCard $card): array
+    {
+        $code = MerchantActivationCode::query()
+            ->where('nfc_card_id', $card->getKey())
+            ->where('store_id', $card->store_id)
+            ->where('status', 'active')
+            ->lockForUpdate()
+            ->latest('id')
+            ->first();
+
+        if ($code === null) {
+            throw ValidationException::withMessages([
+                'activation_code' => 'Tidak ada kode aktivasi aktif untuk kartu ini.',
+            ]);
+        }
+
+        if ($code->expires_at->isPast()) {
+            throw ValidationException::withMessages([
+                'activation_code' => 'Kode sudah kedaluwarsa. Terbitkan ulang untuk membuat kode baru.',
+            ]);
+        }
+
+        if ($code->code_ciphertext === null) {
+            throw ValidationException::withMessages([
+                'activation_code' => 'Kode lama tidak dapat dipulihkan. Terbitkan ulang untuk membuat kode yang dapat dilihat kembali.',
+            ]);
+        }
+
+        try {
+            $plaintext = Crypt::decryptString($code->code_ciphertext);
+        } catch (DecryptException) {
+            throw ValidationException::withMessages([
+                'activation_code' => 'Kode tidak dapat dibuka. Terbitkan ulang untuk membuat kode baru.',
+            ]);
+        }
+
+        return [
+            'code' => $this->format($plaintext),
+            'expires_at' => $code->expires_at->utc()->toIso8601String(),
+            'requires_reissue' => false,
+        ];
+    }
+
+    /** @return array{available: bool, requires_reissue: bool, expires_at: string|null} */
+    public function codeStatusForCard(NfcCard $card): array
+    {
+        $code = MerchantActivationCode::query()
+            ->where('nfc_card_id', $card->getKey())
+            ->where('store_id', $card->store_id)
+            ->where('status', 'active')
+            ->latest('id')
+            ->first();
+
+        if ($code === null || $code->expires_at->isPast()) {
+            return ['available' => false, 'requires_reissue' => false, 'expires_at' => null];
+        }
+
+        return [
+            'available' => $code->code_ciphertext !== null,
+            'requires_reissue' => $code->code_ciphertext === null,
+            'expires_at' => $code->expires_at->utc()->toIso8601String(),
+        ];
     }
 
     private function issueForMerchant(Store $store, NfcCard $card, User $merchant, User $issuedBy): array
@@ -132,6 +200,7 @@ class MerchantActivationCodeService
             ->update([
                 'status' => 'revoked',
                 'revoked_at' => now(),
+                'code_ciphertext' => null,
                 'updated_at' => now(),
             ]);
 
@@ -147,6 +216,7 @@ class MerchantActivationCodeService
             'nfc_card_id' => $card->getKey(),
             'merchant_user_id' => $merchant->getKey(),
             'code_digest' => hash_hmac('sha256', $code, $pepper),
+            'code_ciphertext' => Crypt::encryptString($code),
             'status' => 'active',
             'issued_at' => now(),
             'expires_at' => $expiresAt,

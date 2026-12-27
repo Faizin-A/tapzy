@@ -104,7 +104,10 @@ export function errorMessage(error) {
 
         return 'Akses dashboard merchant tidak tersedia.';
     }
-    if (error?.response?.status === 422) return 'Periksa kembali data yang diisi.';
+    if (error?.response?.status === 422) {
+        const messages = Object.values(error.response.data?.errors ?? {}).flat();
+        return messages[0] ?? error.response.data?.message ?? 'Periksa kembali data yang diisi.';
+    }
     if (error?.response?.status === 409) return error?.response?.data?.message ?? 'Operasi sesi antrean tidak dapat dilakukan saat ini.';
     if (error?.response?.status === 404) return 'Antrean tidak ditemukan atau sudah tidak tersedia.';
     if (error?.response?.status >= 500) return 'Server sedang mengalami gangguan. Coba lagi beberapa saat.';
@@ -118,7 +121,7 @@ export async function getNfcCard(id) { return (await api.get(`/merchant/nfc-card
 export async function getNfcCardQr(id) { return (await api.get(`/merchant/nfc-cards/${id}/qr`)).data.data; }
 export async function listSubscriptionPlans() { return (await api.get('/merchant/subscription/plans')).data; }
 export async function loadSubscription() { return (await api.get('/merchant/subscription')).data.data; }
-export async function createSubscriptionPayment(payload) { return (await api.post('/merchant/subscription/payments', payload)).data.data; }
-export async function uploadSubscriptionProof(id, formData) { return (await api.post(`/merchant/subscription/payments/${id}/proof`, formData)).data.data; }
+export async function createSubscriptionPayment(payload) { await axios.get('/sanctum/csrf-cookie', { withCredentials: true }); return (await api.post('/merchant/subscription/payments', payload)).data.data; }
+export async function uploadSubscriptionProof(id, formData) { await axios.get('/sanctum/csrf-cookie', { withCredentials: true }); return (await api.post(`/merchant/subscription/payments/${id}/proof`, formData)).data.data; }
+export async function cancelSubscriptionPayment(id) { await axios.get('/sanctum/csrf-cookie', { withCredentials: true }); return (await api.post(`/merchant/subscription/payments/${id}/cancel`)).data.data; }
 export async function listSubscriptionPayments(params = {}) { return (await api.get('/merchant/subscription/payments', { params })).data; }
-export async function startSubscriptionTrial() { return (await api.post('/merchant/subscription/trial')).data.data; }

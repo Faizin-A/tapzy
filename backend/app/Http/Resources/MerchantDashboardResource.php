@@ -22,6 +22,8 @@ class MerchantDashboardResource extends JsonResource
                 'ordering_mode' => $this->resource['store']->ordering_mode,
                 'is_operational' => $this->resource['store']->isOperational(),
             ],
+            'subscription' => $this->resource['subscription'] ?? null,
+            'can_operate' => (bool) ($this->resource['can_operate'] ?? false),
             'queue_session' => $this->resource['queue_session'],
             'queue_counts' => $this->resource['queue_counts'],
             'order_counts' => $this->resource['order_counts'],

@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Services\Subscription\SubscriptionService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -20,6 +21,7 @@ class MerchantProfileResource extends JsonResource
             'queue_prefix' => $this->queue_prefix,
             'ordering_mode' => $this->ordering_mode,
             'is_operational' => $this->isOperational(),
+            'can_operate' => app(SubscriptionService::class)->canOperate($this->resource),
         ];
     }
 }

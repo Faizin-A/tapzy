@@ -3,12 +3,10 @@
 namespace Tests\Feature\Customer;
 
 use App\Models\NfcCard;
-use App\Models\QueueSession;
 use App\Models\Scopes\TenantScope;
 use App\Models\Store;
 use App\Services\Customer\CustomerQueueCreationService;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Tests\Support\InteractsWithPrefixedMySqlDatabase;
 use Tests\TestCase;
@@ -47,6 +45,7 @@ class CustomerQueueCreationConcurrencyTest extends TestCase
             $this->runMigration('2026_11_06_000003_create_queue_sessions_table.php');
             $this->runMigration('2026_11_06_000004_create_queues_table.php');
             $this->runMigration('2026_11_09_000000_add_idempotency_to_queues_table.php');
+            $this->runMigration('2026_11_13_000000_add_access_token_ciphertext_to_queues_table.php');
             $this->runMigration('2026_11_06_000008_create_queue_status_histories_table.php');
         } catch (Throwable $exception) {
             $this->tearDownPrefixedMySqlDatabase(self::ISOLATED_TABLES);
@@ -62,8 +61,11 @@ class CustomerQueueCreationConcurrencyTest extends TestCase
 
     public function test_concurrent_same_key_creates_one_queue_and_one_replay(): void
     {
-        if (! function_exists('pcntl_fork') || ! function_exists('pcntl_waitpid') || ! function_exists('pcntl_kill')) {
-            $this->markTestSkipped('pcntl process and cleanup support is unavailable; real concurrency cannot be proven safely.');
+        if (! function_exists('pcntl_fork')
+            || ! function_exists('pcntl_waitpid')
+            || ! function_exists('posix_kill')
+            || ! defined('SIGTERM')) {
+            $this->markTestSkipped('pcntl/posix process and cleanup support is unavailable; real concurrency cannot be proven safely.');
         }
 
         if (! function_exists('stream_socket_pair')) {
@@ -173,7 +175,7 @@ class CustomerQueueCreationConcurrencyTest extends TestCase
             }
 
             foreach (array_keys($children) as $pid) {
-                pcntl_kill($pid, SIGTERM);
+                posix_kill($pid, SIGTERM);
                 pcntl_waitpid($pid, $status);
             }
         }

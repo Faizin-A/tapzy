@@ -151,7 +151,7 @@ class PublicStoreInfoTest extends TestCase
         $this->getJson("/api/v1/public/stores/{$deletedToken}")->assertNotFound();
     }
 
-    public function test_returns_not_found_for_inactive_expired_or_soft_deleted_store(): void
+    public function test_returns_not_found_for_inactive_or_soft_deleted_store_and_ok_when_expires_at_passed(): void
     {
         $inactiveStore = $this->createStore(isActive: false);
         $expiredStore = $this->createStore(expiresAt: now()->subHour());
@@ -168,7 +168,9 @@ class PublicStoreInfoTest extends TestCase
         DB::table('stores')->where('id', $deletedStore->id)->update(['deleted_at' => now()]);
 
         $this->getJson("/api/v1/public/stores/{$inactiveToken}")->assertNotFound();
-        $this->getJson("/api/v1/public/stores/{$expiredToken}")->assertNotFound();
+        $this->getJson("/api/v1/public/stores/{$expiredToken}")
+            ->assertOk()
+            ->assertJsonPath('data.name', $expiredStore->name);
         $this->getJson("/api/v1/public/stores/{$deletedToken}")->assertNotFound();
     }
 

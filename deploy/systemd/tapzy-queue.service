@@ -1,13 +1,15 @@
 [Unit]
+# Template only: replace binary/path/account and verify the real DB dependency before enabling.
 Description=TAPZY Queue Worker
-After=network.target mysql.service redis.service
+Wants=network-online.target
+After=network-online.target
 
 [Service]
 User=www-data
 Group=www-data
 Restart=always
 RestartSec=5
-ExecStart=/usr/bin/php /var/www/tapzy/current/artisan queue:work database --sleep=3 --tries=3 --max-time=3600
+ExecStart=/usr/bin/php8.4 /var/www/tapzy/current/artisan queue:work database --sleep=3 --tries=3 --timeout=60 --max-time=3600
 WorkingDirectory=/var/www/tapzy/current
 
 [Install]
